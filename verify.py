@@ -2299,6 +2299,72 @@ def run_module_2_coherent_catalytic_dft():
         "sec3_thm4_tier1_translation_invariant_and_eigenstate_zero_entanglement_negctrls",
     )
 
+    # Tier-1 Exact Disjoint-Coset Regression (Theorem 4(1), separating purity=1 from fidelity=1):
+    # On G = F_5^4 with H = {(c,c,c,c) : c in F_5} and uniform |u_H>, choose legitimate invertible F_4
+    # outputs a = (1,0,0,0) = F_4(4,4,4,4) and a' = (2,1,1,1) = F_4(0,4,4,4).
+    # Then a' - a = (1,1,1,1) in H => A - A <= H (purity == 1, zero entanglement),
+    # yet a not in H => (a + H) cap H = empty => S_a|u_H> = S_{a'}|u_H> = |u_{a+H}> orthogonal to |u_H>,
+    # giving exact fidelity == 0 (trace distance D = sqrt(1 - F) = 1)!
+    dc_in = ((4, 4, 4, 4), (0, 4, 4, 4))
+    dc_coset = tuple(((1 + c) % 5, c, c, c) for c in range(5))
+    dc_basis = t1_subgrp + dc_coset
+    dc_idx = {v: i for i, v in enumerate(dc_basis)}
+    dc_ok = len(dc_idx) == 10
+    st_dc = {}
+    dc_outputs = []
+    for ix, xv in enumerate(dc_in):
+        y_seen = None
+        for tv in t1_subgrp:
+            Y_o, T_sh = _catalytic_dft_fp_circuit(xv, t1_y0, tv, 2, 5, uncompute_mask=False)
+            if y_seen is None:
+                y_seen = Y_o
+            if T_sh not in dc_idx or dc_idx[T_sh] < 5:
+                dc_ok = False
+            key = ((ix, Y_o), dc_idx[T_sh])
+            st_dc[key] = qp_add(st_dc.get(key, z5_zero), z5_one)
+        dc_outputs.append(y_seen)
+    if dc_outputs != [(1, 0, 0, 0), (2, 1, 1, 1)]:
+        dc_ok = False
+    by_work_dc = {}
+    for (wk, c_i), amp in st_dc.items():
+        by_work_dc.setdefault(wk, {})[c_i] = amp
+    rho_dc = [[z5_zero] * 10 for _ in range(10)]
+    for cmap in by_work_dc.values():
+        for c1, a1 in cmap.items():
+            for c2, a2 in cmap.items():
+                rho_dc[c1][c2] = qp_add(
+                    rho_dc[c1][c2],
+                    qp_scale_frac(qp_mul(a1, qp_conj(a2, 5), 5), Fraction(1, 10)),
+                )
+    v_uH_10 = tuple(z5_one if i < 5 else z5_zero for i in range(10))
+    pur_dc = qp_dm_purity(rho_dc, 5)
+    fid_dc = qp_scale_frac(qp_dm_pure_fidelity(rho_dc, v_uH_10, 5), Fraction(1, 5))
+    # Cross-check exact closed-form purity and restoration fidelity formulas over {a, a'}:
+    # |<u_H|S_{b'-b}|u_H>|^2 = 1 for all b,b' in A (since b'-b in H), while |<u_H|S_b|u_H>|^2 = 0 (since b not in H).
+    dc_formula_pur = Fraction(0)
+    dc_formula_fid = Fraction(0)
+    h_set = set(t1_subgrp)
+    for b in dc_outputs:
+        ov_b = sum(1 for h in t1_subgrp if tuple((h[j] + b[j]) % 5 for j in range(4)) in h_set)
+        ov_b_sq = Fraction(ov_b * ov_b, 25)
+        dc_formula_fid = dc_formula_fid + Fraction(1, 2) * ov_b_sq
+        for bp in dc_outputs:
+            diff_bb = tuple((bp[j] - b[j]) % 5 for j in range(4))
+            ov_d = sum(1 for h in t1_subgrp if tuple((h[j] + diff_bb[j]) % 5 for j in range(4)) in h_set)
+            dc_formula_pur = dc_formula_pur + Fraction(1, 4) * Fraction(ov_d * ov_d, 25)
+    if (
+        pur_dc != z5_one
+        or fid_dc != z5_zero
+        or dc_formula_pur != Fraction(1)
+        or dc_formula_fid != Fraction(0)
+    ):
+        dc_ok = False
+    record_inner_witness(10)
+    check(
+        dc_ok,
+        "sec3_thm4_tier1_disjoint_coset_purity_one_fidelity_zero_regression",
+    )
+
     # ------------------------------------------------------------------
     # 3. Exact Coherent Complex Z[zeta_8]/9 and Z[zeta_8]/17 Catalytic DFTs (with independent output checks)
     #    + Tier-2 Additive-Character Conjugation & Tier-3 Rank-1 Criterion
