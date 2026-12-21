@@ -9,8 +9,8 @@ License: CC BY 4.0
 Arithmetic & Reproducibility Contract:
   * 100% pure Python 3 standard library (zero third-party dependencies).
   * 100% exact integer, rational (Fraction), modular (F_5, F_7, F_17, F_31, Z_6,
-    Z_30, Z[zeta_8]/9, Z[zeta_8]/17), and cyclotomic (Q(zeta_8), Q(zeta_5),
-    Q(zeta_17)) arithmetic.
+    Z_30, Z[zeta_8]/9, Z[zeta_8]/17), and cyclotomic (Q(zeta_8), Q(zeta_3),
+    Q(zeta_5), Q(zeta_17)) arithmetic.
   * Zero float or complex literals or calls, zero ast.Div (/), zero ast.Pow (**)
     or pow(), zero bare assert statements.
   * Self-audited in Module 0 via AST traversal and recursive dis bytecode
@@ -615,7 +615,7 @@ def qo_is_hermitian_psd(M):
                 return False
     A = [list(row) for row in M]
     for k in range(n):
-        # Find diagonal pivot with largest positive real value; reject any negative diagonal
+        # Find first positive real diagonal pivot (exact over Q(zeta_8)); reject any negative diagonal
         piv = -1
         for i in range(k, n):
             if not qo_is_real(A[i][i]):
@@ -1364,7 +1364,6 @@ def run_module_1_catalyst_rigidity():
             dmax_exact = (rk2_ok and d2_w == qo_from_frac(eps_val * eps_val) and eta_w == qo_from_frac(eta_max_want))
 
             # Verify ALL finite-pair probe states (6, 28, 120 states) obey 1 - F <= eta_max <= eps
-            # AND certify the finite-pair Frobenius bound (1/d_c)||Delta||_F^2 <= (3 - 2/d_c)*eps
             probe_ok = True
             for tau in probe_states:
                 eta_t = qo_sub(QO_ONE, _kraus_pure_fidelity(A_list, tau))
@@ -1488,6 +1487,8 @@ def run_module_1_catalyst_rigidity():
         if qo_real_cmp(eta_t, eta_ent_max) > 0:
             eta_ent_max = eta_t
     eta_ent_bar = qo_sub(QO_ONE, qo_scale_frac(fid_ent_sum, Fraction(1, 6)))
+    # Analytically, for any unit |tau> = (tau_0, tau_1)^T with p = |tau_0|^2 in [0, 1],
+    # eta(tau) = (4/289)*p + (60/289)*p^2 is strictly increasing on [0, 1] and globally maximized at p = 1 (64/289).
     # Sharp universal bound at d_c = 2: (1 + 3*(1/2)^2) * eta_max = (7/4) * eta_max = 112/289 >= 65/289 = lam_max(G_ent)!
     bound_ent = qo_scale_frac(eta_ent_max, Fraction(7, 4))
     M_ent_psd = [
@@ -3753,7 +3754,7 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
 
 def build_crt_sum_m30_mv(use_full_72=True):
     """Exact compact 3-prime m = 30 S_30-MV family in dimension d = 10:
-      - use_full_72=True : N = 3 * 4 * 6 = 72 > C(10+1, 2) = 55 > d = 10
+      - use_full_72=True : N = 3 * 4 * 6 = 72 > C(10+2, 2) = 66 > d = 10 (Proposition 2(3) s = 2 benchmark; note |S_30| = 7)
       - use_full_72=False: N = 2 * 3 * 5 = 30 > d = 10 (strictly binary V in {0,1}^10!)
     Uses CRT idempotents (15, 10, 6) mod 30 on F_2^2 x F_3^3 x F_5^5."""
     if use_full_72:
@@ -4149,7 +4150,7 @@ def run_module_4_threeprime_m30_v960_treeeval():
         record_inner_witness(w)
     check(lucas30_ok, "sec4_m30_lucas_crt_m30_identity_w30_60_180_360")
 
-    # Literal Grolmusz (a=1,b=1,c=1) at n=34: N = 278,256 > d = 46,972; plus literal subset inner-product witness on n=38 hitting all 7 of S_30!
+    # Literal Grolmusz (a=1,b=1,c=1) at n=34: N = 278,256 > d = 46,972; plus literal subset inner-product witness on n=44 hitting all 7 of S_30!
     N_34, d_34 = grolmusz_m30_dim_and_N(34, 1, 1, 1)
     check(N_34 == 278256 and d_34 == 46972 and N_34 > d_34, "sec4_m30_grolmusz_m30_a1b1c1_n34_N278256_gt_d46972")
 
@@ -4323,7 +4324,7 @@ def run_module_4_threeprime_m30_v960_treeeval():
         record_inner_witness(N_c * N_c)
         check(
             N_c == want_N and d_c == 10 and diag_ok and off_s == S30_SET
-            and (want_N != 72 or N_c > binom_int(d_c + 1, 2))
+            and (want_N != 72 or N_c > binom_int(d_c + 2, 2))
             and (want_N != 30 or mv30_binary_ok),
             f"sec4_m30_crt_sum_m30_exhaustive_N{want_N}_d10_all7_S30",
         )
@@ -5102,7 +5103,7 @@ def _mv_decode_parity_from_output_reg(mv, X_reg, Y_reg):
 
 
 def _run_v48_coherent_qcspace_subsuite():
-    """Execute the 10 coherent unitary V_48 QCSPACE checks (Theorem 9)."""
+    """Execute the 11 coherent unitary V_48 QCSPACE checks (Theorem 9)."""
     # 1. Exhaustive elementary bijection check on F_7^2
     bij_ok = True
     for g in range(1, 7):
@@ -5345,7 +5346,7 @@ def _run_v48_coherent_qcspace_subsuite():
 
     # 6. Live 4-Branch Height-2 Coherent QCSPACE Lifts:
     #    (a) Raw field-register core (_mv_mul_node) on mv8 (N=56, d=37) with branchwise target verification;
-    #    (b) Level-allocated unrestricted binary-tape (_mv_mul_node_bintape) on mv12 (N=12, d=5, 162-bit V_48 tapes).
+    #    (b) Level-allocated unrestricted binary-tape (_mv_mul_node_bintape) on mv8 (N=56, d=37, 1,188-bit V_48 tapes).
     h2_in = (
         ("int", 1, ("int", 2, ("leaf", 13), ("leaf", 41)), ("int", 3, ("leaf", 7), ("leaf", 52))),
         ("int", 1, ("int", 2, ("leaf", 0), ("leaf", 55)), ("int", 3, ("leaf", 28), ("leaf", 14))),
