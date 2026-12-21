@@ -1,0 +1,26 @@
+cff-version: "1.2.0"
+message: "Please cite this informal AI-assisted preprint when using these results (formal_coverage = 0; not Lean-certified or peer-reviewed). Ordinary total-language BPP versus BQP and breaking Ben Daniel's O(t / sqrt(log t)) deterministic space bound on general unrestricted multitape BPTIME[t] or BQTIME[t] remain strictly open."
+title: "Quantitative Unitary Catalyst Rigidity and Arbitrary-Binary-Tape Equivariant Matching-Vector Catalytic Tree Evaluation"
+authors:
+  - family-names: Fredriksen
+    given-names: Daniel
+    affiliation: Quantyra Inc.
+    orcid: "https://orcid.org/0009-0002-9123-7435"
+version: "1.0.0"
+license: CC-BY-4.0
+url: "https://github.com/Quantyra/unitary-catalyst-rigidity-equivariant-mv-treeeval"
+repository-code: "https://github.com/Quantyra/unitary-catalyst-rigidity-equivariant-mv-treeeval"
+date-released: "2026-12-21"
+
+preferred-citation:
+  type: unpublished
+  title: "Quantitative Unitary Catalyst Rigidity and Arbitrary-Binary-Tape Equivariant Matching-Vector Catalytic Tree Evaluation"
+  version: "1.0.0"
+  authors:
+    - family-names: Fredriksen
+      given-names: Daniel
+      affiliation: Quantyra Inc.
+      orcid: "https://orcid.org/0009-0002-9123-7435"
+  year: 2026
+  url: "https://github.com/Quantyra/unitary-catalyst-rigidity-equivariant-mv-treeeval"
+  notes: "Version 1.0.0. Informal AI-assisted mathematical preprint (formal_coverage = 0) with 100% zero-float executable pure-stdlib Python checks (7 modules, 159 categorized assertions + 124,128 inner witness evaluations, AST and bytecode self-audited across Python 3.14.10 and 3.13.7); not Lean-formalized or peer-reviewed; ordinary BPP versus BQP, general unrestricted sub-O(t/sqrt(log t)) simulation of BPTIME[t]/BQTIME[t], and eight explicit uniformity/scheduling/general-r obligations for general-time Model-A Williams-to-QCSPACE compilation remain strictly open."
