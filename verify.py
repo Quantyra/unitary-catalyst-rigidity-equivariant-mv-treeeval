@@ -26,7 +26,7 @@ Epistemic Scope:
   * Space-bounded general-time Williams-to-QCSPACE compilation and arbitrary
     prime-count (r >= 4) extensions are treated strictly as a conditional
     resource-accounting ledger pending eight explicit uniformity, scheduling,
-    and general-r obligations documented in Section 5.5 of the manuscript.
+    and general-r obligations documented in Section 5.4 of the manuscript.
 """
 
 import ast
@@ -55,10 +55,11 @@ PREPRINT_METADATA = {
     "general_sub_bendaniel_status": "STRICTLY_OPEN",
     "primary_references": (
         "Buhrman et al. TQC 2025 (arXiv:2506.16324, Thms 2-4); "
-        "Morrison Orozco-Sheffield-Williams Oct 2026 (arXiv:2610.24377, Cor 4.6); "
-        "Henzinger-Pyne-Ragavan Feb 2026 (arXiv:2602.14320, Sec 4 Lemma 4.6, Sec 5 Thm 5.1 / Cor 5.2); "
+        "Morrison Orozco-Sheffield-Williams Oct 2026 (arXiv:2610.24377, Cor 4.6, Sec 5.1 / Lemma 5.1); "
+        "Henzinger-Pyne-Ragavan Feb 2026 (arXiv:2602.14320, Rem 3.3, Sec 4 Lemma 4.6, Sec 5 Thm 5.1 / Cor 5.2); "
         "Williams STOC 2025 (arXiv:2502.17779, Thms 1.1 & 2.2, Secs 3-4); "
         "Ben Daniel Nov 2026 (arXiv:2611.01884, Thms 1-2, Lemmas 8-11); "
+        "Knill-Laflamme PRL 1998; Watrous Comput. Complexity 2003; Fefferman-Remscrim STOC 2021; "
         "Cook-Mertz STOC 2020/2024; Grolmusz Combinatorica 2000; "
         "Babai-Frankl 1992; Nisan Combinatorica 1992; Naor-Naor 1993; "
         "Alon-Babai-Itai 1986; Alon-Goldreich-Hastad-Peralta 1992; Ta-Shma STOC 2017; "
@@ -1533,6 +1534,101 @@ def run_module_1_catalyst_rigidity():
         "sec2_thm1_boundary_controls_zero_infidelity_pos_eps_and_zero_mean_IZ",
     )
 
+    # (c) Multi-input hypothesis control: U_ctrlZ = |0><0|_W tensor I_C + |1><1|_W tensor Z_C
+    #     restores EVERY pure catalyst with exact eta = 0 on clean input |0>_W, yet fails global
+    #     unitary tensor factorization U != V_bar tensor I_C (Gram defect I_W - V_bar^dag V_bar = diag(0, 1))!
+    U_ctrlz = [
+        [QO_ONE, QO_ZERO, QO_ZERO, QO_ZERO],
+        [QO_ZERO, QO_ONE, QO_ZERO, QO_ZERO],
+        [QO_ZERO, QO_ZERO, QO_ONE, QO_ZERO],
+        [QO_ZERO, QO_ZERO, QO_ZERO, QO_MONE],
+    ]
+    A_cz0 = _extract_kraus_A(U_ctrlz, 2, 2, x_in=0)
+    A_cz1 = _extract_kraus_A(U_ctrlz, 2, 2, x_in=1)
+    cz0_exact = all(_kraus_pure_fidelity(A_cz0, tau) == QO_ONE for tau in d2_1q)
+    vbar_cz = [
+        [qo_scale_frac(qo_trace(A_cz0[0]), FHALF), qo_scale_frac(qo_trace(A_cz1[0]), FHALF)],
+        [qo_scale_frac(qo_trace(A_cz0[1]), FHALF), qo_scale_frac(qo_trace(A_cz1[1]), FHALF)],
+    ]
+    vbar_cz_vtv = qo_mat_mul(qo_mat_dagger(vbar_cz), vbar_cz)
+    check(
+        qo_is_unitary(U_ctrlz)
+        and cz0_exact
+        and vbar_cz_vtv == [[QO_ONE, QO_ZERO], [QO_ZERO, QO_ZERO]]
+        and not qo_is_unitary(vbar_cz),
+        "sec2_thm1_multi_input_hypothesis_control_ctrlZ_clean_exact_not_factorized",
+    )
+
+    # (d) Complex-amplitude Hermiticity regression for Theorem 1(5) block density matrix:
+    #     At tau = (1, i) / sqrt(2), upper-right entry is alpha * tau_0 * tau_perp^dagger = (-i/2) * alpha,
+    #     NOT the double-conjugated (+i/2) * alpha! Checked at both alpha = 1 (eps = 0) and complex eps = 1/64.
+    tau_cplx = (QO_INV_SQRT2, qo_mul(QO_I, QO_INV_SQRT2))
+    tau_cplx_proj = _outer_ket_bra(tau_cplx)
+    cplx_herm_ok = True
+    for eps_c, alp_c, bet_c in (
+        (F0, QO_ONE, QO_ZERO),
+        (
+            Fraction(1, 64),
+            qo_from_qsqrt2_i(Fraction(157, 160), F0, Fraction(4, 160), F0),
+            qo_from_qsqrt2_i(Fraction(-6, 160), Fraction(9, 160), Fraction(27, 160), Fraction(2, 160)),
+        ),
+    ):
+        U_c = _build_controlled_v_eps_unitary(2, alp_c, bet_c)
+        A_c = _extract_kraus_A(U_c, 2, 2, x_in=0)
+        rho_c = _reduced_cat_dm_from_kraus(A_c, tau_cplx)
+        want_01 = qo_mul(alp_c, qo_mul(tau_cplx[0], qo_conj(tau_cplx[1])))
+        wrong_01 = qo_mul(alp_c, qo_mul(tau_cplx[0], tau_cplx[1]))
+        rk2_c, d2_c = dm_exact_rank2_trace_dist_sq(rho_c, tau_cplx_proj)
+        if (
+            rho_c[0][1] != want_01
+            or rho_c[0][1] == wrong_01
+            or rho_c[1][0] != qo_conj(rho_c[0][1])
+            or not rk2_c
+            or d2_c != qo_from_frac(eps_c * eps_c)
+        ):
+            cplx_herm_ok = False
+    check(cplx_herm_ok, "sec2_thm1_complex_tau_1_i_hermiticity_and_dagger_regression")
+
+    # (e) Corollary 1(2) exact 3-eigenvalue non-antipodal negative controls:
+    #     Convex hull of eigenvalues contains 0 -> D_max = sqrt(eta_max) = 1, while max_{j,k} |lam_j - lam_k| < 2!
+    #     Control 1 (Q(zeta_3), exact): D_C = diag(1, w_3, w_3^2), uniform p = (1/3, 1/3, 1/3) -> <tau|D|tau> = 0,
+    #       eta_max = D_max = 1, (2*D_max)^2 = 4 > 3 = max |lam_j - lam_k|^2 strictly!
+    #     Control 2 (Q(zeta_8), exact): D_C = diag(1, zeta_8^3, zeta_8^5), convex weights
+    #       p_0 = sqrt(2) - 1, p_1 = p_2 = 1 - sqrt(2)/2 -> sum p_j lam_j = 0, while max |lam_j - lam_k|^2 = 2 + sqrt(2) < 4!
+    z3_eigs = (qp_zeta_pow(0, 3), qp_zeta_pow(1, 3), qp_zeta_pow(2, 3))
+    z3_mean = qp_scale_frac(qp_add(qp_add(z3_eigs[0], z3_eigs[1]), z3_eigs[2]), Fraction(1, 3))
+    z3_chords_ok = True
+    for i_e in range(3):
+        for j_e in range(i_e + 1, 3):
+            diff_e = qp_add(z3_eigs[i_e], qp_scale_frac(z3_eigs[j_e], FM1))
+            abs2_e = qp_mul(diff_e, qp_conj(diff_e, 3), 3)
+            if abs2_e != qp_scale_frac(qp_one(3), Fraction(3, 1)):
+                z3_chords_ok = False
+    z8_eigs = (QO_ONE, QO_OMEGA3, QO_OMEGA_POWS[5])
+    p0_z8 = qo_from_qsqrt2_i(FM1, F1, F0, F0)            # sqrt(2) - 1 > 0
+    p1_z8 = qo_from_qsqrt2_i(F1, Fraction(-1, 2), F0, F0)  # 1 - sqrt(2)/2 > 0
+    z8_psum = qo_add(p0_z8, qo_add(p1_z8, p1_z8))
+    z8_mean = qo_add(
+        qo_mul(p0_z8, z8_eigs[0]),
+        qo_add(qo_mul(p1_z8, z8_eigs[1]), qo_mul(p1_z8, z8_eigs[2])),
+    )
+    z8_max_chord2 = QO_ZERO
+    for i_e in range(3):
+        for j_e in range(i_e + 1, 3):
+            c2 = qo_abs2(qo_sub(z8_eigs[i_e], z8_eigs[j_e]))
+            if qo_real_cmp(c2, z8_max_chord2) > 0:
+                z8_max_chord2 = c2
+    want_z8_chord2 = qo_from_qsqrt2_i(Fraction(2, 1), F1, F0, F0)  # 2 + sqrt(2) < 4
+    record_inner_witness(6)
+    check(
+        z3_mean == qp_zero(3) and z3_chords_ok
+        and qo_real_cmp(p0_z8, QO_ZERO) > 0 and qo_real_cmp(p1_z8, QO_ZERO) > 0
+        and z8_psum == QO_ONE and z8_mean == QO_ZERO
+        and z8_max_chord2 == want_z8_chord2
+        and qo_real_cmp(z8_max_chord2, qo_from_frac(Fraction(4, 1))) < 0,
+        "sec2_cor1_3eig_convex_hull_origin_strict_chord_lt_2Dmax_controls",
+    )
+
     # ------------------------------------------------------------------
     # 4. Theorem 2: Classical-Basis vs. Maximally-Mixed Marginal vs. Superposition Trichotomy
     #    on 1+2 and 1+3 qubit non-factorizable circuits in Q(zeta_8)!
@@ -2026,14 +2122,9 @@ def run_module_2_coherent_catalytic_dft():
         fid_leak_a = dm_pure_fidelity_qo(rho_leak_a, beta_ext)
         pur_leak_a = dm_purity_qo(rho_leak_a)
 
-        # (C) Tier-2 additive-character conjugation: In-Place Linear Phase on Masked Catalyst (Uncompensated vs Compensated!)
-        #     Use Z_2-linear (additive-mod-2) phase over the binary/Z_4-subgroup, OR exact Z_2-homomorphism
-        #     on a binary-mod-4 DFT? Wait: over F_p (odd p), there is no Z_2 homomorphism F_p -> {+-1},
-        #     so we use exact Z_4/Z_8 linear phase on Z[zeta_8]/8? Even cleaner: test exact additive
-        #     character phase omega_4^{c * t_0} on our Z_4-additive group (mod 4) AND test on F_p with
-        #     exact Z_p? Wait: Q(zeta_8) has EXACT order-4 and order-8 characters!
-        #     For F_5 / F_17 we test Tier-3 nonlinear indicator phase (nonlinear indicator phase (-1)^{1[t_0 == 0]} on T + F_N(x))
-        #     AND immediately below we also test exact linear-phase conjugation on the 4-point Z_4/Z_8 ring!
+        # (C) Tier-3 nonlinear indicator phase (-1)^{1[t_0 == 0]} on T + F_N(x) over the selected
+        #     4 x 4 Cartesian support (0 in A), tested both uncompensated and single-difference compensated.
+        #     Tier-2 exact additive-character conjugation over Z_8 is verified separately below.
         st_b2_uncomp = {}
         st_b2_presub = {}
         for ix, xv in enumerate(in_vecs):
@@ -2061,8 +2152,27 @@ def run_module_2_coherent_catalytic_dft():
         pur_b2_ps = dm_purity_qo(rho_b2_ps)
         fid_b2_ps = dm_pure_fidelity_qo(rho_b2_ps, beta_sv)
 
+        # Verify exact Tier-1 purity formula Tr(rho_T^2) = sum_{a,a'} p_a p_{a'} |<psi_T|S_{a'-a}|psi_T>|^2!
+        # Since p_a = |alpha_a|^2 = 1/4 for all 4 inputs and beta_sv has 4 basis catalysts in cat_vecs:
+        tier1_formula_pur = QO_ZERO
+        for ix1 in range(4):
+            p_a1 = qo_abs2(alpha_sv[ix1])
+            for ix2 in range(4):
+                p_a2 = qo_abs2(alpha_sv[ix2])
+                da = tuple((true_dfts[ix2][j] - true_dfts[ix1][j]) % p_mod for j in range(N_pt))
+                ov = QO_ZERO
+                for ic1, tv1 in enumerate(cat_vecs):
+                    tv1_sh = tuple((tv1[j] + da[j]) % p_mod for j in range(N_pt))
+                    ic2 = cat_idx.get(tv1_sh)
+                    if ic2 is not None:
+                        ov = qo_add(ov, qo_mul(qo_conj(beta_sv[ic2]), beta_sv[ic1]))
+                tier1_formula_pur = qo_add(
+                    tier1_formula_pur,
+                    qo_mul(qo_mul(p_a1, p_a2), qo_abs2(ov)),
+                )
+
         record_inner_witness(16 * 4)
-        # golden exact fraction pins for Leak-A and single-difference Tier 3!
+        # Golden exact fraction pins for Leak-A (Tier 1) and selected 4x4 Cartesian support Tier 3!
         if N_pt == 4:
             want_la_f, want_la_p = qo_from_frac(Fraction(1, 4)), qo_from_frac(Fraction(33, 128))
             want_b2_f, want_b2_p = qo_from_frac(Fraction(9, 16)), qo_from_frac(Fraction(15, 32))
@@ -2072,9 +2182,10 @@ def run_module_2_coherent_catalytic_dft():
         check(
             stream_ok and fid_mid == QO_ONE and pur_mid == QO_ONE and kick_ok
             and fid_leak_a == want_la_f and pur_leak_a == want_la_p
+            and tier1_formula_pur == pur_leak_a
             and qo_real_cmp(pur_b2_un, QO_ONE) < 0 and qo_real_cmp(fid_b2_un, QO_ONE) < 0
             and fid_b2_ps == want_b2_f and pur_b2_ps == want_b2_p,
-            f"sec3_cdft_coherent_cdft_n{N_pt}_f{p_mod}_clean_fid1_vs_pinned_leakA_and_tier3_single_diff",
+            f"sec3_cdft_coherent_cdft_n{N_pt}_f{p_mod}_clean_fid1_vs_pinned_leakA_and_tier3_4x4_support",
         )
         # ------------------------------------------------------------------
         # Mandatory Quadratic Second-Difference Positive Control!
@@ -2140,15 +2251,70 @@ def run_module_2_coherent_catalytic_dft():
             "quad2_fid_pur": ("1", "1"),
         }
 
+    # Tier-1 Exact Negative Controls (Theorem 4(1)):
+    # Omitting Step 4 on distinct Fourier outputs F_4(0,0,0,0) = (0,0,0,0) != (1,1,1,1) = F_4(1,0,0,0)
+    # over F_5^4 leaves the catalyst UNENTANGLED (purity == 1, fidelity == 1) when |psi_T> is:
+    #   (i) translation-invariant uniform state |u_H> over the shift subgroup H = {c*(1,1,1,1) mod 5}, or
+    #   (ii) nontrivial translation eigenstate |chi_1> proportional to sum_c zeta_5^c |c*(1,1,1,1)>,
+    #        where S_{(1,1,1,1)}|chi_1> = zeta_5^{-1}|chi_1> imparts a work phase while keeping purity == 1!
+    t1_in = ((0, 0, 0, 0), (1, 0, 0, 0))
+    t1_subgrp = tuple((c, c, c, c) for c in range(5))
+    t1_sub_idx = {v: i for i, v in enumerate(t1_subgrp)}
+    t1_y0 = (0, 0, 0, 0)
+    z5_zero = qp_zero(5)
+    z5_one = qp_one(5)
+    t1_negctrl_ok = True
+    for eig_k in (0, 1):
+        # Unnormalized state amplitudes zeta_5^{eig_k * c} (squared norm 5), uniform work amplitudes 1 (sq norm 2),
+        # so density matrix scale is 1 / (2 * 5) = 1/10 in exact Q(zeta_5) with zero square roots!
+        st_t1 = {}
+        for ix, xv in enumerate(t1_in):
+            for ic, tv in enumerate(t1_subgrp):
+                Y_o, T_sh = _catalytic_dft_fp_circuit(xv, t1_y0, tv, 2, 5, uncompute_mask=False)
+                if T_sh not in t1_sub_idx:
+                    t1_negctrl_ok = False
+                amp = qp_zeta_pow((eig_k * ic) % 5, 5)
+                key = ((ix, Y_o), t1_sub_idx[T_sh])
+                st_t1[key] = qp_add(st_t1.get(key, z5_zero), amp)
+        by_work = {}
+        for (wk, c_i), amp in st_t1.items():
+            by_work.setdefault(wk, {})[c_i] = amp
+        rho_t1 = [[z5_zero] * 5 for _ in range(5)]
+        for cmap in by_work.values():
+            for c1, a1 in cmap.items():
+                for c2, a2 in cmap.items():
+                    rho_t1[c1][c2] = qp_add(
+                        rho_t1[c1][c2],
+                        qp_scale_frac(qp_mul(a1, qp_conj(a2, 5), 5), Fraction(1, 10)),
+                    )
+        # Pure normalized fidelity <psi|rho|psi> = (1/5) sum_{i,j} conj(v_i) rho_{i,j} v_j
+        v_raw = tuple(qp_zeta_pow((eig_k * c) % 5, 5) for c in range(5))
+        fid_t1 = qp_scale_frac(qp_dm_pure_fidelity(rho_t1, v_raw, 5), Fraction(1, 5))
+        pur_t1 = qp_dm_purity(rho_t1, 5)
+        if pur_t1 != z5_one or fid_t1 != z5_one:
+            t1_negctrl_ok = False
+    record_inner_witness(20)
+    check(
+        t1_negctrl_ok,
+        "sec3_thm4_tier1_translation_invariant_and_eigenstate_zero_entanglement_negctrls",
+    )
+
     # ------------------------------------------------------------------
-    # 3. Exact Coherent Complex Z[zeta_8]/9 Catalytic DFT + Tier-2 additive-character conjugation + Controls
-    #    (Additive Character Linear Phase Conjugation over Z_8:
-    #     Uncompensated leaks pure tau-phase [pur=1, fid=0, invisible to the tested maximally
-    #     mixed marginal and associated uncontrolled work-channel experiment],
-    #     Compensated restores fid=1 with ZERO clean output register!)
+    # 3. Exact Coherent Complex Z[zeta_8]/9 and Z[zeta_8]/17 Catalytic DFTs (with independent output checks)
+    #    + Tier-2 Additive-Character Conjugation & Tier-3 Rank-1 Criterion
     # ------------------------------------------------------------------
-    # First verify coherent complex Z[zeta_8]/9 N=4 catalytic DFT
+    # Coherent complex Z[zeta_8]/9 N=4 catalytic DFT with independent exact Q(zeta_8) output verification
     z8_in = ((0, 0, 0, 0), (1, 0, 0, 0), (1, 1, 0, 0), (1, 0, 1, 1))
+    z8_expected_y = []
+    for xb in z8_in:
+        row_y = []
+        for k in range(4):
+            exact_qo = QO_ZERO
+            for j in range(4):
+                if xb[j]:
+                    exact_qo = qo_add(exact_qo, QO_OMEGA_POWS[(2 * k * j) & 7])
+            row_y.append(tuple(int(c.numerator) % 9 for c in exact_qo))
+        z8_expected_y.append(tuple(row_y))
     z8_cats = (
         ((0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0), (0, 0, 0, 0)),
         ((1, 2, 3, 4), (5, 6, 7, 8), (2, 0, 1, 3), (4, 4, 1, 0)),
@@ -2163,17 +2329,27 @@ def run_module_2_coherent_catalytic_dft():
         for ic, tc in enumerate(z8_cats):
             amp = qo_mul(alpha_sv[ix], beta_sv[ic])
             Y_z, T_z = _catalytic_dft_z8m_circuit(xb, z8_y0, tc, 9, 2)
-            if T_z != tc:
+            if T_z != tc or Y_z != z8_expected_y[ix]:
                 z8_clean_ok = False
             st_z8[((ix, Y_z), T_z)] = qo_add(st_z8.get(((ix, Y_z), T_z), QO_ZERO), amp)
     rho_z8 = _reduced_cat_dm_from_branch_dict(st_z8, z8_cat_idx, 4)
     check(
         z8_clean_ok and dm_pure_fidelity_qo(rho_z8, beta_sv) == QO_ONE and dm_purity_qo(rho_z8) == QO_ONE,
-        "sec3_thm3_coherent_complex_z8mod9_n4_cdft_fid1_pur1",
+        "sec3_thm3_coherent_complex_z8mod9_n4_cdft_output_exact_fid1_pur1",
     )
 
-    # Also verify 4-branch coherent complex Z[zeta_8]/17 N=8 catalytic DFT!
+    # 4-branch coherent complex Z[zeta_8]/17 N=8 catalytic DFT with independent exact Q(zeta_8) output verification
     z8_8_in = ((0, 0, 0, 0, 0, 0, 0, 0), (1, 0, 1, 0, 1, 1, 0, 1))
+    z8_8_expected_y = []
+    for xb in z8_8_in:
+        row_y = []
+        for k in range(8):
+            exact_qo = QO_ZERO
+            for j in range(8):
+                if xb[j]:
+                    exact_qo = qo_add(exact_qo, QO_OMEGA_POWS[(k * j) & 7])
+            row_y.append(tuple(int(c.numerator) % 17 for c in exact_qo))
+        z8_8_expected_y.append(tuple(row_y))
     z8_8_cats = (
         tuple((0, 0, 0, 0) for _ in range(8)),
         tuple(((j * 3 + 1) % 17, (j * 5 + 2) % 17, (j * 7 + 3) % 17, (j * 2 + 4) % 17) for j in range(8)),
@@ -2186,16 +2362,16 @@ def run_module_2_coherent_catalytic_dft():
         for ic, tc in enumerate(z8_8_cats):
             amp = qo_mul(QO_INV_SQRT2, z8_8_beta[ic])
             Y_z8, T_z8 = _catalytic_dft_z8m_circuit(xb, z8_8_y0, tc, 17, 1)
-            if T_z8 != tc:
+            if T_z8 != tc or Y_z8 != z8_8_expected_y[ix]:
                 z8_8_clean_ok = False
             st_z8_8[((ix, Y_z8), T_z8)] = qo_add(st_z8_8.get(((ix, Y_z8), T_z8), QO_ZERO), amp)
     rho_z8_8 = _reduced_cat_dm_from_branch_dict(st_z8_8, {z8_8_cats[0]: 0, z8_8_cats[1]: 1}, 2)
     check(
         z8_8_clean_ok and dm_pure_fidelity_qo(rho_z8_8, z8_8_beta) == QO_ONE and dm_purity_qo(rho_z8_8) == QO_ONE,
-        "sec3_thm3_coherent_complex_z8mod17_n8_cdft_fid1_pur1",
+        "sec3_thm3_coherent_complex_z8mod17_n8_cdft_output_exact_fid1_pur1",
     )
 
-    # Tier-2 additive-character conjugation [Findings 03 & 06]: Additive-character shift on Z_8 (NOT an invertible Z_8 DFT, since 2 is non-unit in Z_8!):
+    # Tier-2 additive-character conjugation: additive-character shift on Z_8 (note 2 is non-unit in Z_8, so this tests additive shifts directly):
     # Right-to-left compensated operator is S_{-a} P_theta S_a P_theta^{-1} |t> = chi(a) |t>
     # (explicitly verified at chi(t) = zeta_8^t, a = 1, t = 0 -> zeta_8^{+1}, while reversed P_theta^{-1} S_a P_theta S_{-a} gives zeta_8^{-1}!).
     # Explicit 4-step operator-order verification on (t = 0, a = 1):
@@ -3202,8 +3378,8 @@ def run_module_3_twoprime_m6_v48_treeeval():
         raw_ctrl_ok = False
     check(raw_ctrl_ok, "sec5_v48_raw_core_invalid_zero_x_and_label_dependent_controls")
 
-    # Findings 21 & 22: Boundary checks (h=0 leaf, N-digit boundaries) & exact asymmetric snake
-    # recurrence C(w) = 1 + 20*C(L) + 60*C(R) (5 passes x 4 outer L calls & 12 inner R calls)!
+    # Boundary checks (h=0 leaf, N-digit boundaries) and exact asymmetric snake
+    # recurrence C(w) = 1 + 20*C(L) + 60*C(R) (5 passes x 4 outer L calls & 12 inner R calls)
     b7_table_ok = all(
         _base7_digits_needed(n_v) == want_d
         for n_v, want_d in ((1, 1), (7, 1), (8, 2), (49, 2), (50, 3), (343, 3), (344, 4))
@@ -3469,7 +3645,8 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
     while binom_int(max(n_lb, 2 * d_stop + 1), d_stop) <= best_d:
         d_stop += 1
 
-    # Exhaustively check EVERY (a', b') with a' >= 1, b' >= 1 and D < d_stop
+    # Exhaustively check EVERY (a', b') with a' >= 1, b' >= 1 and D < d_stop,
+    # explicitly counting ties to certify strict uniqueness of the global minimizer!
     a_max = 1
     while (1 << a_max) - 1 < d_stop:
         a_max += 1
@@ -3478,6 +3655,9 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
         b_max += 1
 
     checked_pairs = 0
+    exh_best_d = None
+    exh_best_params = None
+    tie_count = 0
     for a_e in range(1, a_max):
         for b_e in range(1, b_max):
             d_deg = max((1 << a_e) - 1, int_pow(3, b_e) - 1)
@@ -3487,9 +3667,14 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
             w_m1 = (1 << a_e) * int_pow(3, b_e) - 1
             n_req = _min_n_for_binom_ge(w_m1, target_N)
             _, d_cur = grolmusz_m6_dim_and_N(n_req, a_e, b_e)
-            if d_cur < best_d:
-                best_d = d_cur
-                best_params = (a_e, b_e, n_req)
+            if exh_best_d is None or d_cur < exh_best_d:
+                exh_best_d = d_cur
+                exh_best_params = (a_e, b_e, n_req)
+                tie_count = 1
+            elif d_cur == exh_best_d:
+                tie_count += 1
+    best_d = exh_best_d
+    best_params = exh_best_params
 
     # Verify BOTH branches of tail condition:
     # Case 1 (d_stop <= D <= n_lb // 2): C(n_lb, D) >= C(n_lb, d_stop) > best_d
@@ -3497,7 +3682,7 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
     tail_lb_c1 = binom_int(n_lb, d_stop)
     d_mid = (n_lb // 2) + 1
     tail_lb_c2 = binom_int(2 * d_mid + 1, d_mid)
-    return best_d, best_params, d_stop, min(tail_lb_c1, tail_lb_c2), checked_pairs
+    return best_d, best_params, d_stop, min(tail_lb_c1, tail_lb_c2), checked_pairs, tie_count
 
 
 def build_crt_sum_m30_mv(use_full_72=True):
@@ -3925,13 +4110,13 @@ def run_module_4_threeprime_m30_v960_treeeval():
                 lit_off.add(ip)
     check(lit_diag_ok and lit_off == S30_SET, "sec4_m30_literal_grolmusz_n44_subsets_hit_all7_S30")
 
-    # Exact Global Crossover Proof [Findings 05 & 13]: at (a=3, b=2, c=1), n=720:
-    # (i) 3-prime m=30 beats degree-7 Babai-Frankl C(d_30+7, 7) by EXACTLY 303 bits!
-    # (ii) 3-prime m=30 STRICTLY beats the global minimum over the specified positive-exponent
-    #      binomial 2-prime m=6 Grolmusz family (Theorem 6) by EXACTLY 43 bits (ratio 7,794,015,631,783)!
+    # Exact Global Crossover Proof (Theorem 6): at (a=3, b=2, c=1), n=720:
+    # (i) Cardinality comparison: N_30 (715 bits) beats degree-7 Babai-Frankl C(d_30+7, 7) (412 bits) by 303 bits;
+    # (ii) Dimension comparison: d_30 (61 bits) strictly beats the unique global minimum (tie_count == 1) over the
+    #      specified positive-exponent binomial 2-prime m=6 Grolmusz family (104 bits) by 43 bits (ratio 7,794,015,631,783).
     N_x, d_x = grolmusz_m30_dim_and_N(720, 3, 2, 1)
     bf7_x = binom_int(d_x + 7, 7)
-    d6_opt, d6_params, d6_stop, d6_tail_lb, d6_checked = prove_exact_m6_global_min_dim_for_N(N_x)
+    d6_opt, d6_params, d6_stop, d6_tail_lb, d6_checked, d6_ties = prove_exact_m6_global_min_dim_for_N(N_x)
     check(
         N_x > bf7_x
         and N_x.bit_length() == 715
@@ -3944,8 +4129,9 @@ def run_module_4_threeprime_m30_v960_treeeval():
         and (d6_opt // d_x) == 7794015631783
         and d6_params == (3, 2, 29331)
         and d6_stop == 16
-        and d6_checked == 8,
-        "sec4_m30_exact_global_crossover_m30_pinned_vs_bf7_and_specified_m6_family",
+        and d6_checked == 8
+        and d6_ties == 1,
+        "sec4_m30_exact_global_crossover_m30_pinned_vs_bf7_and_specified_m6_family_unique",
     )
 
     # Exact floor-based balanced 3-prime Grolmusz family matching Theorem 5(b)!
@@ -4134,33 +4320,25 @@ def run_module_4_threeprime_m30_v960_treeeval():
     record_inner_witness(30 * 31 * 31)
     check(sl2_31_ok, "sec4_v960_sl2_f31_3shear_identity_exhaustive_28830")
 
-    # Verify ALL 16 canonical 4-bit top masks {0, 64, ..., 960} are realized by explicit K=22 tapes!
-    R_h1 = 2 * mv72["d"]  # 20 virtual pairs
-    K_h1 = ceil_div_int(16 * R_h1, 15)  # 22 raw 10-bit blocks = 220 bits (only 10% overhead; 6.7% asymp)
+    # Selector-only test: realize ALL 16 canonical 4-bit top masks {0, 64, ..., 960} using K = 48, R = 46
+    # (forcing 3 blocks into each earlier forbidden bucket rejects top4 = 0..target_m-1 since 48 - 3 = 45 < 46,
+    #  while leaving 0 blocks in forbidden bucket (target_m ^ 15) selects target_m; filler uses a later bucket).
+    R_h1 = 2 * mv72["d"]  # 20 virtual pairs for the separate height-1 execution below
+    K_h1 = ceil_div_int(16 * R_h1, 15)  # 22 raw 10-bit blocks = 220 bits (10% finite overhead; 6.7% asymp)
     seen_masks = set()
     for target_m in range(16):
-        # Make buckets q != target_m^15 have >= 3 elements for every q < target_m^15?
-        # Even simpler: put 3 elements in each forbidden bucket for top4 = 0..target_m-1 so those fail
-        # (22 - 3 = 19 < 20!), and put 0 elements in forbidden bucket for top4 = target_m!
-        # Wait: target_m up to 15 needs up to 15*3 = 45 blocks for distinct-bucket forcing -> use K=48!
         K_test = 48
-        R_test = 46  # needs <= 2 inactive blocks -> any bucket with >= 3 blocks fails!
+        R_test = 46
         tape_m = []
         for prev_m in range(target_m):
             forb_q = prev_m ^ 15
             tape_m.extend([(forb_q << 6) | 7] * 3)
-        good_q = (target_m ^ 15) ^ 1  # not equal to target_m^15, also safe
-        # Fill remaining with safe bucket target_m (wait: avoid any prev_m^15!)
-        safe_q = (target_m ^ 15)
-        # Actually, to make top4 == target_m succeed with 48 active blocks, put 0 in (target_m ^ 15),
-        # and put filler in a bucket q_fill whose mask (q_fill ^ 15) > target_m (if target_m < 15)!
-        # For target_m == 15 (forb_q == 0), 15 * 3 = 45 blocks fill buckets 1..15, add 3 more in bucket 15!
         fill_q = 15 if target_m == 15 else ((target_m + 1) ^ 15)
         while len(tape_m) < K_test:
             tape_m.append((fill_q << 6) | 3)
         sig_m = find_xor_mask_v960(tape_m, R_test)
         seen_masks.add(sig_m)
-    check(seen_masks == {m << 6 for m in range(16)}, "sec4_v960_v960_all_16_canonical_4bit_masks_realized")
+    check(seen_masks == {m << 6 for m in range(16)}, "sec4_v960_selector_K48_R46_all_16_canonical_4bit_masks_realized")
 
     # Live Height-1 SL_2(F_31) V_960 arbitrary-binary-tape execution on N=72, d=10 (K=22 blocks = 220 bits!)
     f_tabs72 = {1: _mv30_build_ftab(1, 72)}
@@ -4207,7 +4385,11 @@ def run_module_4_threeprime_m30_v960_treeeval():
             v960_h1_ok = False
         v960_h1_summary[t_name] = {"sigma": sig, "active": len(act_ref), "root": got_root}
     record_inner_witness(len(adv_tapes_v960) * 3)
-    check(v960_h1_ok, "sec4_v960_v960_h1_5_adversarial_tapes_forward_uncompute_root_calls321")
+    h1_mask_seq = tuple(v960_h1_summary[nm]["sigma"] for nm, _ in adv_tapes_v960)
+    check(
+        v960_h1_ok and h1_mask_seq == (0, 64, 64, 0, 128),
+        "sec4_v960_h1_5_adversarial_tapes_masks_0_64_128_forward_uncompute_root_calls_321",
+    )
 
     # Negative Controls on m=30 / F_31: (A) corrupted non-S_30 inner product, (B) omitted c_7 term!
     buf_nc = [0] * K_h1
@@ -5095,7 +5277,9 @@ def _run_v48_coherent_qcspace_subsuite():
         "sec5_thm9_16branch_unrestricted_binary_tape_all_4_masks_coherent_fid1",
     )
 
-    # 6. Live 4-Branch Height-2 Coherent QCSPACE Lift WITH branchwise independent target verification
+    # 6. Live 4-Branch Height-2 Coherent QCSPACE Lifts:
+    #    (a) Raw field-register core (_mv_mul_node) on mv8 (N=56, d=37) with branchwise target verification;
+    #    (b) Level-allocated unrestricted binary-tape (_mv_mul_node_bintape) on mv12 (N=12, d=5, 162-bit V_48 tapes).
     h2_in = (
         ("int", 1, ("int", 2, ("leaf", 13), ("leaf", 41)), ("int", 3, ("leaf", 7), ("leaf", 52))),
         ("int", 1, ("int", 2, ("leaf", 0), ("leaf", 55)), ("int", 3, ("leaf", 28), ("leaf", 14))),
@@ -5131,7 +5315,47 @@ def _run_v48_coherent_qcspace_subsuite():
         h2_branch_targets_ok
         and dm_pure_fidelity_qo(rho_h2_cat, h2_beta) == QO_ONE
         and dm_purity_qo(rho_h2_cat) == QO_ONE,
-        "sec5_thm9_height2_4branch_nested_coherent_and_branchwise_targets_exact",
+        "sec5_thm9_height2_4branch_raw_core_nested_coherent_and_branchwise_targets_exact",
+    )
+
+    # (b) Genuine 4-branch level-allocated unrestricted binary-tape coherent H2 lift on V_48 (1,188-bit tapes)!
+    R_h2_bin = 4 * d8  # 148 virtual pairs across 2 tree levels
+    K_h2_bin = ceil_div_int(4 * R_h2_bin, 3)  # 198 raw 6-bit blocks = 1,188 bits
+    h2_bin_tapes = (tuple([0] * K_h2_bin), tuple([63] * K_h2_bin))
+    h2_bin_sigs = tuple(find_xor_mask_v48(tp, R_h2_bin) for tp in h2_bin_tapes)
+    h2_bin_comp = {}
+    h2_bin_ok = True
+    for ix, tr in enumerate(h2_in):
+        want_z = h2_wants[ix]
+        X_want = tuple(GAMMA7_POW[mv8["V_mat"][want_z][l]] for l in range(d8))
+        for ic in range(2):
+            amp = qo_mul(QO_INV_SQRT2, h2_beta[ic])
+            buf = list(h2_bin_tapes[ic])
+            sig = find_xor_mask_v48(buf, R_h2_bin)
+            act = active_indices_v48(buf, sig)
+            lvl_sl = [(act[:d8], act[d8 : 2 * d8]), (act[2 * d8 : 3 * d8], act[3 * d8 : 4 * d8])]
+            X_r, Y_r = list(X0_clean), list(Y0_clean)
+            lam_r = _mv_mul_node_bintape(mv8, f_tabs, tr, 1, X_r, Y_r, buf, sig, lvl_sl, 0)
+            sig_un = sig ^ find_xor_mask_v48(buf, R_h2_bin)
+            if (
+                lam_r != 0 or sig_un != 0 or tuple(buf) != h2_bin_tapes[ic]
+                or tuple(X_r) != X_want or tuple(Y_r) != Y0_clean
+                or _mv_decode_parity_from_output_reg(mv8, X_r, Y_r) != (want_z & 1)
+            ):
+                h2_bin_ok = False
+            ck = (ix, tuple(X_r), tuple(Y_r), lam_r, sig_un)
+            h2_bin_comp.setdefault(ck, {})[ic] = amp
+    record_inner_witness(4)
+    rho_h2_bin = [[QO_ZERO] * 2 for _ in range(2)]
+    for comp_map in h2_bin_comp.values():
+        for c1, a1 in comp_map.items():
+            for c2, a2 in comp_map.items():
+                rho_h2_bin[c1][c2] = qo_add(rho_h2_bin[c1][c2], qo_mul(a1, qo_conj(a2)))
+    check(
+        h2_bin_ok and h2_bin_sigs == (0, 16)
+        and dm_pure_fidelity_qo(rho_h2_bin, h2_beta) == QO_ONE
+        and dm_purity_qo(rho_h2_bin) == QO_ONE,
+        "sec5_thm9_height2_4branch_bintape_v48_level_allocated_coherent_fid1",
     )
 
     return {
@@ -5313,6 +5537,36 @@ def run_module_5_3reg_reuse_and_coherent_qcspace():
         and rc_inv_maskshift == 0 and tape_maskshift == snap_maskshift
         and sig_fin_canon == 16,
         "sec5_3reg_regression_fixed_stored_mask_invariant_vs_canonical_mask_shift",
+    )
+
+    # Regression for Procedure 1 multiplicative factors X, Y in the 3 shears (over F_7, g = 1):
+    # Omitting the current multiplicative coordinates turns shears into translations:
+    #   (i) On (0, -1) = (0, 6) in V_48: first translation hits (0, 0) outside V_48!
+    #   (ii) On (1, 0): translation sequence gives (1,0)->(1,1)->(0,1)->(0,2)->(2,0) != (1,0)!
+    # By contrast, the true multiplicative SL_2(F_7) 3-shear maps (1,0)->(1,0) and (0,6)->(0,6) strictly inside V_48.
+    def _apply_defective_translation_3shear(x0, y0, g_val, p_mod):
+        gi = mod_inv_prime(g_val, p_mod)
+        x1, y1 = x0, (y0 + g_val) % p_mod
+        s1 = (x1, y1)
+        x2, y2 = (x1 - gi) % p_mod, y1
+        x3, y3 = x2, (y2 + g_val) % p_mod
+        return s1, (y3, (-x3) % p_mod)
+
+    def _apply_true_mult_3shear(x0, y0, g_val, p_mod):
+        gi = mod_inv_prime(g_val, p_mod)
+        x1, y1 = x0, (y0 + g_val * x0) % p_mod
+        x2, y2 = (x1 - gi * y1) % p_mod, y1
+        x3, y3 = x2, (y2 + g_val * x2) % p_mod
+        return (x1, y1), (y3, (-x3) % p_mod)
+
+    bad_s1_06, _ = _apply_defective_translation_3shear(0, 6, 1, 7)
+    _, bad_fin_10 = _apply_defective_translation_3shear(1, 0, 1, 7)
+    ok_s1_06, ok_fin_06 = _apply_true_mult_3shear(0, 6, 1, 7)
+    _, ok_fin_10 = _apply_true_mult_3shear(1, 0, 1, 7)
+    check(
+        bad_s1_06 == (0, 0) and bad_fin_10 == (2, 0) and bad_fin_10 != (1, 0)
+        and ok_s1_06 == (0, 6) and ok_fin_06 == (0, 6) and ok_fin_10 == (1, 0),
+        "sec5_3reg_regression_procedure1_requires_multiplicative_xy_shear_factors",
     )
 
     # ------------------------------------------------------------------
@@ -5603,7 +5857,7 @@ def run_module_5_3reg_reuse_and_coherent_qcspace():
     # ------------------------------------------------------------------
     # 4. Illustrative Resource-Scaling Verifications for Conditional Resource-Accounting Ledger
     #    NOTE: These integer formulas are illustrative asymptotic scaling checks, NOT a circuit generator.
-    #    The full reversible compilation proof & workspace accounting live in Section 5.5 of the manuscript.
+    #    Model-B compilation qualifications and the conditional Model-A ledger live in Section 5.4.
     # ------------------------------------------------------------------
     qcspace_scaling = {}
     audit_ok = True
@@ -6434,7 +6688,7 @@ def _run_sec6_read_once_and_quantum_subsuite():
 
 def _run_sec6_proxy_and_pathpair_subsuite():
     # ------------------------------------------------------------------
-    # Proposition 5: Exact Conditional Cost-Proxy Minimization
+    # Proposition 6: Exact Conditional Cost-Proxy Minimization
     # ------------------------------------------------------------------
     want_f2_b = {32: 440, 64: 2499, 128: 12099, 1024: 994008, 4096: 16507968}
     want_g2_b = {32: 9, 64: 11, 128: 13, 1024: 19, 4096: 23}
@@ -6479,14 +6733,14 @@ def _run_sec6_proxy_and_pathpair_subsuite():
         if log_t in (32, 64):
             entry["F2_exact"] = vf
         cost_probes[f"logt_{log_t}"] = entry
-    check(cost_ok, "sec6_prop5_exact_interval_min_F2_G2_and_hierarchy_verified", category="tradeoff_probe")
+    check(cost_ok, "sec6_prop6_exact_interval_min_F2_G2_and_hierarchy_verified", category="tradeoff_probe")
 
     # Live 3-qubit 8-gate Q(zeta_8) Ben Daniel path-pair summation witness
     p_dense, p_pair, n_pairs = _run_3q_circuit_dense_and_pathpair()
     check(
         p_dense == p_pair and n_pairs == 16
         and p_dense == (FHALF, Fraction(-1, 4), F0, Fraction(1, 4)),
-        "sec6_prop5_live_3q_8gate_bendaniel_pathpair_equals_dense_born",
+        "sec6_prop6_live_3q_8gate_bendaniel_pathpair_equals_dense_born",
     )
 
     return {
