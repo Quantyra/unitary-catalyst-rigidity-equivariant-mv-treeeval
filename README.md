@@ -1,6 +1,6 @@
 # Quantitative Unitary Catalyst Rigidity and Arbitrary-Binary-Tape Equivariant Matching-Vector Catalytic Tree Evaluation
 
-**Author:** Daniel Fredriksen (Quantyra Inc., ORCID [0009-0002-9123-7435](https://orcid.org/0009-0002-9123-7435)) · **Version:** `1.0.0` (December 21, 2026) · [Manuscript](manuscript.pdf) (49 pages) · [LaTeX source](manuscript.tex) · [Prospective Lean plan](lean-certification-plan.md)
+**Author:** Daniel Fredriksen (Quantyra Inc., ORCID [0009-0002-9123-7435](https://orcid.org/0009-0002-9123-7435)) · **Version:** `1.0.0` (December 21, 2026) · [Manuscript](manuscript.pdf) (49 pages) · [LaTeX source](manuscript.tex) · [Prospective Lean plan](lean-certification-plan.md) · DOI: [10.5281/zenodo.25489901](https://doi.org/10.5281/zenodo.25489901)
 
 ## Summary
 
@@ -55,6 +55,10 @@ On Windows PowerShell:
 ```powershell
 $env:SOURCE_DATE_EPOCH="1797811200"; tectonic manuscript.tex
 ```
+
+## Review Evidence
+
+Version `1.0.0` archives Zenodo DOI [10.5281/zenodo.25489901](https://doi.org/10.5281/zenodo.25489901) (concept DOI [10.5281/zenodo.25489900](https://doi.org/10.5281/zenodo.25489900)) over certified mathematical snapshot `8ff6eba60ac8`. Path-redacted provider-native Three-Lens review reports and receipts are included in [`review.md`](review.md), [`review-evidence.json`](review-evidence.json), and [`reviews/`](reviews/).
 
 ## License
 

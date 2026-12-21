@@ -7,6 +7,7 @@ authors:
     affiliation: Quantyra Inc.
     orcid: "https://orcid.org/0009-0002-9123-7435"
 version: "1.0.0"
+doi: "10.5281/zenodo.25489901"
 license: CC-BY-4.0
 url: "https://github.com/Quantyra/unitary-catalyst-rigidity-equivariant-mv-treeeval"
 repository-code: "https://github.com/Quantyra/unitary-catalyst-rigidity-equivariant-mv-treeeval"
@@ -22,5 +23,6 @@ preferred-citation:
       affiliation: Quantyra Inc.
       orcid: "https://orcid.org/0009-0002-9123-7435"
   year: 2026
+  doi: "10.5281/zenodo.25489901"
   url: "https://github.com/Quantyra/unitary-catalyst-rigidity-equivariant-mv-treeeval"
   notes: "Version 1.0.0. Informal AI-assisted mathematical preprint (formal_coverage = 0) with 100% zero-float executable pure-stdlib Python checks (7 modules, 166 categorized assertions + 124,168 inner witness evaluations, AST and bytecode self-audited across Python 3.14.10 and 3.13.7); not Lean-formalized or peer-reviewed; ordinary BPP versus BQP, general unrestricted sub-O(t/sqrt(log t)) simulation of BPTIME[t]/BQTIME[t], five explicit uniform QCL circuit-compilation items for Model B, and eight explicit uniformity/scheduling/general-r obligations for conditional Model-A Williams-to-QCSPACE compilation remain strictly open."
