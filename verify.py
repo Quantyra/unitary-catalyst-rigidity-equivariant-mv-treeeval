@@ -14,8 +14,9 @@ Arithmetic & Reproducibility Contract:
   * Zero float or complex literals or calls, zero ast.Div (/), zero ast.Pow (**)
     or pow(), zero bare assert statements.
   * Self-audited in Module 0 via AST traversal and recursive dis bytecode
-    inspection across optimize=0 and optimize=1, together with synthetic
-    positive controls for every forbidden construct.
+    inspection across optimize=0 and optimize=1, together with representative
+    synthetic positive controls covering every reported AST and bytecode
+    violation category.
 
 Epistemic Scope:
   * formal_coverage = 0 (analytical proofs plus exact finite algebraic witnesses;
@@ -1125,13 +1126,23 @@ def run_module_0_self_audit():
         ("x = 1.5", "bad_const"),
         ("z = 1j", "bad_const"),
         ("y = pow(2, 3)", "bad_call"),
+        ("y = float(1)", "bad_call"),
+        ("y = complex(1, 0)", "bad_call"),
+        ("y = eval('1')", "bad_call"),
+        ("exec('y = 1')", "bad_call"),
+        ("m = __import__('os')", "bad_call"),
+        ("y = x.pow(2)", "bad_call"),
+        ("y = x.float()", "bad_call"),
+        ("y = x.complex()", "bad_call"),
         ("import random", "bad_import"),
+        ("from os import path", "bad_import"),
+        ("from math import sqrt", "bad_import"),
     )
     all_ast_hit = all(
         _audit_ast_tree(ast.parse(snip, filename="<ast_ctrl>"))[key] >= 1
         for snip, key in ast_controls
     )
-    check(all_ast_hit, "ast_positive_controls_all_9_trigger", cat0)
+    check(all_ast_hit, "ast_positive_controls_all_19_trigger", cat0)
 
     bc_controls = (
         ("assert False", "bc_bad_assert"),
@@ -2856,7 +2867,8 @@ def run_module_1_catalyst_rigidity():
             dc34_real_ok = False
         finite_dc_table[f"d{d_c_r}_exact_U_ratio_ppm"] = rat_r.numerator * 1_000_000 // rat_r.denominator
 
-        # Execute genuine nonzero P_perp 4-angle AND weighted 4-angle identities on U^{(3)} (d_C = 3)!
+        # Execute 4-angle AND weighted 4-angle identities with nonzero P_perp (rank d_C - 2 = 1)
+        # and strictly positive measured perpendicular leakage L_perp > 0 on U^{(3)} (d_C = 3)!
         if d_c_r == 3:
             u3_e0 = (QO_ONE, QO_ZERO, QO_ZERO)
             u3_e1 = (QO_ZERO, QO_ONE, QO_ZERO)
@@ -2962,16 +2974,28 @@ def run_module_1_catalyst_rigidity():
         and qo_real_cmp(p_plus_sq, A_plus_4) > 0
     )
     exp_sep_ok = naive_jensen_reg_ok
+    beta_pow = QO_ONE
     beta_inv_pow = QO_ONE
     for n_step in range(1, 97):
+        beta_pow = qo_mul(beta_pow, beta_sw)
         beta_inv_pow = qo_mul(beta_inv_pow, beta_sw_inv)
         if n_step in (4, 8, 16, 32, 64, 96):
             d_c = 1 << n_step
             op2_n = Fraction(2 * (d_c - 1) * (d_c - 1), d_c * d_c)
+            # Certified lower bound ||Delta||_op^4 * beta^{-n_C} on the squared separation ratio
             lb_sq_sw = qo_scale_frac(beta_inv_pow, op2_n * op2_n)
             m2_half_sq = qo_from_frac(fpow(op2_n, 4) * fpow(Fraction(4, 3), n_step))
             if qo_real_cmp(qo_mul(lb_sq_sw, lb_sq_sw), m2_half_sq) <= 0:
                 exp_sep_ok = False
+            # For n_C >= 8, beta^{n_C} < 1/2 so p_s(1 - p_s) is maximized at p_s = beta^{n_C},
+            # giving the exact squared separation ratio ||Delta||_op^4 / (beta^{n_C}(1 - beta^{n_C})) > lb_sq_sw!
+            if n_step >= 8:
+                if qo_real_cmp(beta_pow, qo_from_frac(FHALF)) >= 0:
+                    exp_sep_ok = False
+                exact_denom_sq = qo_mul(beta_pow, qo_sub(QO_ONE, beta_pow))
+                exact_sq_sw = qo_scale_frac(qo_inv(exact_denom_sq), op2_n * op2_n)
+                if qo_real_cmp(exact_sq_sw, lb_sq_sw) <= 0:
+                    exp_sep_ok = False
             if n_step == 32 and qo_real_cmp(lb_sq_sw, qo_from_frac(Fraction(500, 1))) <= 0:
                 exp_sep_ok = False
             if n_step == 64 and qo_real_cmp(lb_sq_sw, qo_from_frac(Fraction(100_000, 1))) <= 0:
@@ -4469,8 +4493,6 @@ def _mv_mul_node(
                         mv, f_tabs, R, s_step, XR, YR, cat_pool, depth + 1,
                         dec_c=dec_c, u_override=u_override, stats=stats,
                     )
-                    if st_r < 0:
-                        return -1
                     if st_r != 0:
                         raise _ChildResidualError("RAW_CHILD_R_LAMBDA_RESIDUAL_NONZERO")
             if r < 3:
@@ -4478,16 +4500,12 @@ def _mv_mul_node(
                     mv, f_tabs, L, 1, XL, YL, cat_pool, depth + 1,
                     dec_c=dec_c, u_override=u_override, stats=stats,
                 )
-                if st_l < 0:
-                    return -1
                 if st_l != 0:
                     raise _ChildResidualError("RAW_CHILD_L_LAMBDA_RESIDUAL_NONZERO")
         st_w = _mv_mul_node(
             mv, f_tabs, L, 3, XL, YL, cat_pool, depth + 1,
             dec_c=dec_c, u_override=u_override, stats=stats,
         )
-        if st_w < 0:
-            return -1
         if st_w != 0:
             raise _ChildResidualError("RAW_CHILD_WRAP_LAMBDA_RESIDUAL_NONZERO")
         return 0
@@ -4500,13 +4518,12 @@ def _mv_mul_node(
         ) % 7
         lam_reg[0] = (lam_reg[0] + dec_c[r] * dec_c[s] * phi1) % 7
 
-    if _snake_pass(_act_lam_add) < 0:
-        return -1
+    _snake_pass(_act_lam_add)
     lam_val = lam_reg[0]
     if record_lam is not None:
         record_lam.append(lam_val)
     if lam_val == 0:
-        return -1
+        raise _ZeroDenominatorError("RAW_MUL_LAMBDA_ZERO")
     lam_inv = INV7[lam_val]
 
     def _apply_shear(target, scale, sign_mod7, exp_sign):
@@ -4534,12 +4551,9 @@ def _mv_mul_node(
 
         return _snake_pass(_act_shear)
 
-    if _apply_shear(Y_out, X_out, 1, 1) < 0:
-        return -1
-    if _apply_shear(X_out, Y_out, 6, 5) < 0:
-        return -1
-    if _apply_shear(Y_out, X_out, 1, 1) < 0:
-        return -1
+    _apply_shear(Y_out, X_out, 1, 1)
+    _apply_shear(X_out, Y_out, 6, 5)
+    _apply_shear(Y_out, X_out, 1, 1)
     for l in range(d):
         X_out[l], Y_out[l] = Y_out[l], (-X_out[l]) % 7
 
@@ -4550,8 +4564,7 @@ def _mv_mul_node(
             ) % 7
             lam_reg[0] = (lam_reg[0] - dec_c[r] * dec_c[s] * phi1) % 7
 
-        if _snake_pass(_act_lam_sub) < 0:
-            return -1
+        _snake_pass(_act_lam_sub)
 
     return lam_reg[0]
 
@@ -4605,23 +4618,17 @@ def _mv_eval_root_single_pass(mv, f_tabs, node, cat_pool, dec_c=DEC7_C, u_overri
                 acc_digs[k_d] = (acc_digs[k_d] + c * (ad[k_d] % 7)) % 7
             if idx_s < 3:
                 st_r = _mv_mul_node(mv, f_tabs, R, s_step, XR, YR, cat_pool, 1, dec_c=dec_c, u_override=u_override)
-                if st_r < 0:
-                    return -1
                 if st_r != 0:
                     raise _ChildResidualError("RAW_ROOT_CHILD_R_RESIDUAL_NONZERO")
         if r < 3:
             st_l = _mv_mul_node(mv, f_tabs, L, 1, XL, YL, cat_pool, 1, dec_c=dec_c, u_override=u_override)
-            if st_l < 0:
-                return -1
             if st_l != 0:
                 raise _ChildResidualError("RAW_ROOT_CHILD_L_RESIDUAL_NONZERO")
     st_w = _mv_mul_node(mv, f_tabs, L, 3, XL, YL, cat_pool, 1, dec_c=dec_c, u_override=u_override)
-    if st_w < 0:
-        return -1
     if st_w != 0:
         raise _ChildResidualError("RAW_ROOT_CHILD_WRAP_RESIDUAL_NONZERO")
     if acc_1 == 0:
-        return -1
+        raise _ZeroDenominatorError("RAW_ROOT_LAMBDA_ZERO")
     lam_inv = INV7[acc_1]
     out_val = 0
     place = 1
@@ -4746,7 +4753,7 @@ def _mv_mul_node_bintape(
 
     _snake_pass(_act_lam)
     if lam_reg[0] == 0:
-        raise RuntimeError("BINTAPE_V48_LAMBDA_ZERO_IMPOSSIBLE")
+        raise _ZeroDenominatorError("BINTAPE_V48_LAMBDA_ZERO")
     lam_inv = INV7[lam_reg[0]]
 
     def _apply_shear(is_update_y, sign_mod7, exp_sign):
@@ -5134,33 +5141,55 @@ def run_module_3_twoprime_m6_v48_treeeval():
     X_nc = [((l + 2) % 6) + 1 for l in range(d8)]
     Y_nc = [(l * 3 + 1) % 7 for l in range(d8)]
     X_nc_exp = [(X_nc[l] * GAMMA7_POW[mv8["V_mat"][want_nc][l]]) % 7 for l in range(d8)]
-    _mv_mul_node(mv8, f_tabs, nd_nc, 1, X_nc, Y_nc, _make_cat_pool(d8, 1, 3), 0, u_override=U_corrupt)
-    check(X_nc != X_nc_exp, "sec5_v48_negctrl_non_S_inner_product_corrupts_output")
+    nc1_corrupt = False
+    try:
+        _mv_mul_node(mv8, f_tabs, nd_nc, 1, X_nc, Y_nc, _make_cat_pool(d8, 1, 3), 0, u_override=U_corrupt)
+        nc1_corrupt = (X_nc != X_nc_exp)
+    except _ZeroDenominatorError:
+        nc1_corrupt = True
+    check(nc1_corrupt, "sec5_v48_negctrl_non_S_inner_product_corrupts_output")
 
     X_nc2 = [((l + 2) % 6) + 1 for l in range(d8)]
     Y_nc2 = [(l * 3 + 1) % 7 for l in range(d8)]
-    _mv_mul_node(mv8, f_tabs, nd_nc, 1, X_nc2, Y_nc2, _make_cat_pool(d8, 1, 3), 0, dec_c=(1, 1, 3, 0))
-    check(X_nc2 != X_nc_exp, "sec5_v48_negctrl_omitted_decoder_term_corrupts_output")
+    nc2_corrupt = False
+    try:
+        _mv_mul_node(mv8, f_tabs, nd_nc, 1, X_nc2, Y_nc2, _make_cat_pool(d8, 1, 3), 0, dec_c=(1, 1, 3, 0))
+        nc2_corrupt = (X_nc2 != X_nc_exp)
+    except _ZeroDenominatorError:
+        nc2_corrupt = True
+    check(nc2_corrupt, "sec5_v48_negctrl_omitted_decoder_term_corrupts_output")
 
-    # raw-register controls (label-dependent zero-X behavior on raw core)
+    # raw-register controls (label-dependent zero-X behavior on raw core, raising _ZeroDenominatorError)
     nd_01 = ("int", 1, ("leaf", 0), ("leaf", 1))
     nd_55 = ("int", 1, ("leaf", 55), ("leaf", 1))
     raw_ctrl_ok = True
-    # (1) All catalyst registers zero -> returns -1, restored
+    # (1) All catalyst registers zero -> raises _ZeroDenominatorError, restored
     p_zero = [([0] * d8, [0] * d8, [0] * d8, [0] * d8)]
     p_zero_s = _snap_cat_pool(p_zero)
-    if _mv_mul_node(mv8, f_tabs, nd_01, 1, [1] * d8, [0] * d8, p_zero, 0) != -1 or p_zero != p_zero_s:
+    try:
+        _mv_mul_node(mv8, f_tabs, nd_01, 1, [1] * d8, [0] * d8, p_zero, 0)
         raw_ctrl_ok = False
-    # (2) Only XL[0] == 0 -> returns -1, restored
+    except _ZeroDenominatorError as exc_rz1:
+        if "RAW_MUL_LAMBDA_ZERO" not in str(exc_rz1) or p_zero != p_zero_s:
+            raw_ctrl_ok = False
+    # (2) Only XL[0] == 0 -> raises _ZeroDenominatorError, restored
     p_xl0 = [([0] + [1] * (d8 - 1), [0] * d8, [1] * d8, [0] * d8)]
     p_xl0_s = _snap_cat_pool(p_xl0)
-    if _mv_mul_node(mv8, f_tabs, nd_01, 1, [1] * d8, [0] * d8, p_xl0, 0) != -1 or p_xl0 != p_xl0_s:
+    try:
+        _mv_mul_node(mv8, f_tabs, nd_01, 1, [1] * d8, [0] * d8, p_xl0, 0)
         raw_ctrl_ok = False
-    # (3) Only XL[1] == 0 -> fails (-1) on label 0 (u_0[1]=3!=0) YET succeeds (0) on label 55 (u_55[1]=0) [!]
+    except _ZeroDenominatorError as exc_rz2:
+        if "RAW_MUL_LAMBDA_ZERO" not in str(exc_rz2) or p_xl0 != p_xl0_s:
+            raw_ctrl_ok = False
+    # (3) Only XL[1] == 0 -> raises _ZeroDenominatorError on label 0 (u_0[1]=3!=0) YET succeeds (0) on label 55 (u_55[1]=0)
     p_xl1 = [([1, 0] + [1] * (d8 - 2), [0] * d8, [1] * d8, [0] * d8)]
     p_xl1_s = _snap_cat_pool(p_xl1)
-    if _mv_mul_node(mv8, f_tabs, nd_01, 1, [1] * d8, [0] * d8, p_xl1, 0) != -1 or p_xl1 != p_xl1_s:
+    try:
+        _mv_mul_node(mv8, f_tabs, nd_01, 1, [1] * d8, [0] * d8, p_xl1, 0)
         raw_ctrl_ok = False
+    except _ZeroDenominatorError as exc_rz3:
+        if "RAW_MUL_LAMBDA_ZERO" not in str(exc_rz3) or p_xl1 != p_xl1_s:
+            raw_ctrl_ok = False
     p_xl1_55 = [([1, 0] + [1] * (d8 - 2), [0] * d8, [1] * d8, [0] * d8)]
     X_55, Y_55 = [1] * d8, [0] * d8
     want_55 = _mv_true_eval(nd_55, N8)
@@ -5176,11 +5205,15 @@ def run_module_3_twoprime_m6_v48_treeeval():
         raw_ctrl_ok = False
     if _mv_eval_root_single_pass(mv8, f_tabs, nd_01, p_val) != 13:
         raw_ctrl_ok = False
-    # (5) Nested height-2 invalid deeper XL[0] == 0 -> returns -1
+    # (5) Nested height-2 invalid deeper XL[0] == 0 -> raises _ZeroDenominatorError
     p_h2_bad = _make_cat_pool(d8, 2, seed_offset=1)
     p_h2_bad[1][0][0] = 0
-    if _mv_eval_root_single_pass(mv8, f_tabs, t_h2_rev, p_h2_bad) != -1:
+    try:
+        _mv_eval_root_single_pass(mv8, f_tabs, t_h2_rev, p_h2_bad)
         raw_ctrl_ok = False
+    except _ZeroDenominatorError as exc_rz4:
+        if "LAMBDA_ZERO" not in str(exc_rz4):
+            raw_ctrl_ok = False
     check(raw_ctrl_ok, "sec5_v48_raw_core_invalid_zero_x_and_label_dependent_controls")
 
     # Boundary checks (h=0 leaf, N-digit boundaries) and exact asymmetric snake
@@ -5717,7 +5750,7 @@ def _mv30_mul_node_bintape(
 
     _snake_pass(_act_lam)
     if lam_reg[0] == 0:
-        raise RuntimeError("V960_LAMBDA_ZERO_IMPOSSIBLE")
+        raise _ZeroDenominatorError("V960_BINTAPE_LAMBDA_ZERO")
     lam_inv = INV31[lam_reg[0]]
 
     def _apply_shear(is_update_y, sign_mod31, exp_sign):
@@ -6362,8 +6395,6 @@ def _mv6_mul_node_reused_3reg(
                         check_active_ref=check_active_ref, raw_core_mode=raw_core_mode,
                         corrupt_child_lam=corrupt_child_lam,
                     )
-                    if st < 0:
-                        return -1
                     if st != 0:
                         raise _ChildResidualError("V48_3REG_CHILD_R_RESIDUAL_NONZERO")
             if r < 3:
@@ -6373,8 +6404,6 @@ def _mv6_mul_node_reused_3reg(
                     check_active_ref=check_active_ref, raw_core_mode=raw_core_mode,
                     corrupt_child_lam=corrupt_child_lam,
                 )
-                if st < 0:
-                    return -1
                 if st != 0:
                     raise _ChildResidualError("V48_3REG_CHILD_L_RESIDUAL_NONZERO")
         st_w = _mv6_mul_node_reused_3reg(
@@ -6383,8 +6412,6 @@ def _mv6_mul_node_reused_3reg(
             check_active_ref=check_active_ref, raw_core_mode=raw_core_mode,
             corrupt_child_lam=corrupt_child_lam,
         )
-        if st_w < 0:
-            return -1
         if st_w != 0:
             raise _ChildResidualError("V48_3REG_CHILD_WRAP_RESIDUAL_NONZERO")
         return 0
@@ -6397,12 +6424,11 @@ def _mv6_mul_node_reused_3reg(
         phi1 = ((sum(eL) % 7) * (sum(eR) % 7)) % 7
         lam_reg[0] = (lam_reg[0] + DEC7_C[r] * DEC7_C[s] * phi1) % 7
 
-    if _snake_pass(_act_lam) < 0:
-        return -1
+    _snake_pass(_act_lam)
     if lam_reg[0] == 0:
         if stats is not None:
             stats["lam_zero_hits"] = stats.get("lam_zero_hits", 0) + 1
-        return -1
+        raise _ZeroDenominatorError("V48_3REG_LAMBDA_ZERO")
     lam_inv = INV7[lam_reg[0]]
 
     def _apply_shear(is_update_y, sign_mod7, exp_sign):
@@ -6441,12 +6467,9 @@ def _mv6_mul_node_reused_3reg(
 
         return _snake_pass(_act_sh)
 
-    if _apply_shear(True, 1, 1) < 0:
-        return -1
-    if _apply_shear(False, 6, 5) < 0:
-        return -1
-    if _apply_shear(True, 1, 1) < 0:
-        return -1
+    _apply_shear(True, 1, 1)
+    _apply_shear(False, 6, 5)
+    _apply_shear(True, 1, 1)
     for l in range(d):
         x, y = _get_pair(idx_out, l)
         _set_pair(idx_out, l, y, (-x) % 7)
@@ -6458,8 +6481,7 @@ def _mv6_mul_node_reused_3reg(
         lam_reg[0] = (lam_reg[0] - DEC7_C[r] * DEC7_C[s] * phi1) % 7
 
     if not corrupt_child_lam:
-        if _snake_pass(_act_unlam) < 0:
-            return -1
+        _snake_pass(_act_unlam)
     if check_active_ref is not None and active_indices_v48(tape_blocks, sigma) != check_active_ref:
         raise RuntimeError("V48_REUSED_ACTIVE_SET_BROKEN")
     return lam_reg[0]
@@ -6539,7 +6561,7 @@ def _mv30_mul_node_reused_3reg(
 
     _snake_pass(_act_lam)
     if lam_reg[0] == 0:
-        raise RuntimeError("V960_REUSED_LAMBDA_ZERO")
+        raise _ZeroDenominatorError("V960_3REG_LAMBDA_ZERO")
     lam_inv = INV31[lam_reg[0]]
 
     def _apply_shear(is_update_y, sign_mod31, exp_sign):
@@ -6687,25 +6709,25 @@ def _mv6_root_extract_rev_3reg(
                         tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
                     )
                     if st != 0:
-                        raise RuntimeError("V48_ROOT_REV_CHILD_R_FAILED")
+                        raise _ChildResidualError("V48_ROOT_REV_CHILD_R_RESIDUAL_NONZERO")
             if r < 3:
                 st = _mv6_mul_node_reused_3reg(
                     mv, f_tabs, L, 1, reg_slots, 1, 0, 2,
                     tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
                 )
                 if st != 0:
-                    raise RuntimeError("V48_ROOT_REV_CHILD_L_FAILED")
+                    raise _ChildResidualError("V48_ROOT_REV_CHILD_L_RESIDUAL_NONZERO")
         st = _mv6_mul_node_reused_3reg(
             mv, f_tabs, L, 3, reg_slots, 1, 0, 2,
             tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
         )
         if st != 0:
-            raise RuntimeError("V48_ROOT_REV_CHILD_L_WRAP_FAILED")
+            raise _ChildResidualError("V48_ROOT_REV_CHILD_WRAP_RESIDUAL_NONZERO")
 
     # Stage 1: Forward accumulation
     _root_snake_pass(1)
     if acc_1[0] == 0:
-        raise RuntimeError("V48_ROOT_REV_LAMBDA_ZERO")
+        raise _ZeroDenominatorError("V48_ROOT_REV_LAMBDA_ZERO")
     # Stage 2: Reversible readout into designated clean output register
     lam_inv = INV7[acc_1[0]]
     x_root = 0
@@ -6777,24 +6799,24 @@ def _mv30_root_extract_rev_3reg(
                         tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
                     )
                     if st != 0:
-                        raise RuntimeError("V960_ROOT_REV_CHILD_R_FAILED")
+                        raise _ChildResidualError("V960_ROOT_REV_CHILD_R_RESIDUAL_NONZERO")
             if r < 7:
                 st = _mv30_mul_node_reused_3reg(
                     mv, f_tabs, L, 1, reg_slots, 1, 0, 2,
                     tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
                 )
                 if st != 0:
-                    raise RuntimeError("V960_ROOT_REV_CHILD_L_FAILED")
+                    raise _ChildResidualError("V960_ROOT_REV_CHILD_L_RESIDUAL_NONZERO")
         st = _mv30_mul_node_reused_3reg(
             mv, f_tabs, L, 23, reg_slots, 1, 0, 2,
             tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
         )
         if st != 0:
-            raise RuntimeError("V960_ROOT_REV_CHILD_L_WRAP_FAILED")
+            raise _ChildResidualError("V960_ROOT_REV_CHILD_WRAP_RESIDUAL_NONZERO")
 
     _root_snake_pass(1)
     if acc_1[0] == 0:
-        raise RuntimeError("V960_ROOT_REV_LAMBDA_ZERO")
+        raise _ZeroDenominatorError("V960_ROOT_REV_LAMBDA_ZERO")
     lam_inv = INV31[acc_1[0]]
     x_root = 0
     place = 1
@@ -7331,16 +7353,20 @@ def run_module_5_3reg_reuse_and_coherent_qcspace():
         reuse_h_summary[t_lbl] = {"calls": want_calls, "mid_x0_events": mid_x0_seen, "pairs": R_3reg}
 
     # Demonstrated failure of naive raw-core evaluation rule on tested instance
-    # (pinned exact counts: raw returns -1 after 2,610 calls, 501 zero-X, 1 zero-lam; V_48 returns 0 after 6,481 calls, 1,281 zero-X, 0 zero-lam)
+    # (pinned exact counts: raw raises _ZeroDenominatorError after 2,610 calls, 501 zero-X, 1 zero-lam; V_48 returns 0 after 6,481 calls, 1,281 zero-X, 0 zero-lam)
     buf_raw = [phi_v48_enc(1, 0)] * 15 + [0] * (K_3reg - 15)
     sig_raw = 0
     act_raw = active_indices_v48(buf_raw, sig_raw)
     reg_raw = (act_raw[:5], act_raw[5:10], act_raw[10:15])
     st_raw = {"calls": 0}
-    res_raw = _mv6_mul_node_reused_3reg(
-        mv12, f_tabs12, t_h2_bal, 1, reg_raw, 0, 1, 2,
-        list(buf_raw), sig_raw, stats=st_raw, raw_core_mode=True,
-    )
+    raw_lam_zero_caught = False
+    try:
+        _mv6_mul_node_reused_3reg(
+            mv12, f_tabs12, t_h2_bal, 1, reg_raw, 0, 1, 2,
+            list(buf_raw), sig_raw, stats=st_raw, raw_core_mode=True,
+        )
+    except _ZeroDenominatorError as exc_raw:
+        raw_lam_zero_caught = ("V48_3REG_LAMBDA_ZERO" in str(exc_raw))
     buf_v48_same = list(buf_raw)
     st_v48_same = {"calls": 0}
     res_v48_same = _mv6_mul_node_reused_3reg(
@@ -7348,7 +7374,7 @@ def run_module_5_3reg_reuse_and_coherent_qcspace():
         buf_v48_same, sig_raw, stats=st_v48_same, check_active_ref=act_raw, raw_core_mode=False,
     )
     check(
-        res_raw == -1 and st_raw["calls"] == 2610
+        raw_lam_zero_caught and st_raw["calls"] == 2610
         and st_raw.get("mid_shear_x_zero_events", 0) == 501
         and st_raw.get("lam_zero_hits", 0) == 1
         and res_v48_same == 0 and st_v48_same["calls"] == 6481
@@ -7785,8 +7811,8 @@ def run_module_5_3reg_reuse_and_coherent_qcspace():
         "sec5_ledger_reversible_nonzero_counter_beats_xor_on_multiplicity_2",
     )
 
-    # Mutation control (Finding #8): deliberate positive child residual in height-2 3-register recursion
-    # MUST raise RuntimeError fail-closed (never silently vanish when child local goes out of scope)!
+    # Mutation control: deliberate positive child residual in height-2 3-register recursion
+    # MUST raise _ChildResidualError fail-closed (never silently vanish when child local goes out of scope)!
     child_res_v48_caught = False
     try:
         buf_mut_v48 = [0] * K_3reg
@@ -8534,7 +8560,7 @@ class GeneralCatalyticMVEngine:
 
         _snake_pass(_act_lam)
         if lam_reg[0] == 0:
-            raise RuntimeError("GENERAL_VQ_LAMBDA_ZERO_IMPOSSIBLE")
+            raise _ZeroDenominatorError("GENERAL_VQ_LAMBDA_ZERO")
         lam_inv = self.inv_q[lam_reg[0]]
 
         def _apply_shear(is_update_y, sign_mod_q, exp_sign):
@@ -8766,7 +8792,7 @@ class GeneralCatalyticMVEngine:
                             oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
                         )
                         if st != 0:
-                            raise RuntimeError("GENERAL_VQ_ROOT_R_FAIL")
+                            raise _ChildResidualError("GENERAL_VQ_ROOT_CHILD_R_RESIDUAL_NONZERO")
                 if r_i < D_r:
                     st = self.mul_node_reused_3reg(
                         f_tabs, L, 1, reg_slots, 1, 0, 2,
@@ -8774,18 +8800,18 @@ class GeneralCatalyticMVEngine:
                         oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
                     )
                     if st != 0:
-                        raise RuntimeError("GENERAL_VQ_ROOT_L_FAIL")
+                        raise _ChildResidualError("GENERAL_VQ_ROOT_CHILD_L_RESIDUAL_NONZERO")
             st = self.mul_node_reused_3reg(
                 f_tabs, L, wrap_a, reg_slots, 1, 0, 2,
                 tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
                 oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
             )
             if st != 0:
-                raise RuntimeError("GENERAL_VQ_ROOT_L_WRAP_FAIL")
+                raise _ChildResidualError("GENERAL_VQ_ROOT_CHILD_WRAP_RESIDUAL_NONZERO")
 
         _root_snake(1)
         if acc_1[0] == 0:
-            return -1, tuple(acc_digs)
+            raise _ZeroDenominatorError("GENERAL_VQ_ROOT_LAMBDA_ZERO")
         lam_inv = self.inv_q[acc_1[0]]
         x_root = 0
         place = 1
@@ -8866,7 +8892,7 @@ class GeneralCatalyticMVEngine:
 
         _stream_snake(1)
         if acc_1 == 0:
-            raise RuntimeError("ZERO_MAT_STREAM_LAM_ZERO")
+            raise _ZeroDenominatorError("ZERO_MAT_STREAM_LAMBDA_ZERO")
         lam_inv = 0
         for k in range(q):
             lam_inv ^= (1 if acc_1 == k else 0) * self.inv_q[k]
@@ -9350,12 +9376,30 @@ def run_module_6_general_r_and_live_r4_v44520():
     rsl_nc = (act_nc[:9], act_nc[9:18], act_nc[18:27])
     bad_dec211 = eng_r4_msb.dec_c[:15] + (0,)
     out_nc1 = [0]
-    a1_nc1, _ = eng_r4_msb.root_extract_rev_3reg(f_tabs24, t24_a, out_nc1, rsl_nc, list(buf_nc), sig_nc, dec_override=bad_dec211)
+    nc1_ok = False
+    try:
+        eng_r4_msb.root_extract_rev_3reg(f_tabs24, t24_a, out_nc1, rsl_nc, list(buf_nc), sig_nc, dec_override=bad_dec211)
+        nc1_ok = (out_nc1[0] != want24_a)
+    except _ZeroDenominatorError as exc_nc1:
+        nc1_ok = ("GENERAL_VQ_ROOT_LAMBDA_ZERO" in str(exc_nc1))
     bad_u = list(mv210_24["U_nz"])
     bad_u[0] = ((0, 2),) + tuple((l, c) for (l, c) in bad_u[0] if l != 0)
     out_nc2 = [0]
-    a1_nc2, _ = eng_r4_msb.root_extract_rev_3reg(f_tabs24, t24_a, out_nc2, rsl_nc, list(buf_nc), sig_nc, u_override=tuple(bad_u))
-    # Mutation control (Finding #8): GeneralCatalyticMVEngine.mul_node_reused_3reg MUST catch nonzero child residual!
+    nc2_ok = False
+    try:
+        eng_r4_msb.root_extract_rev_3reg(f_tabs24, t24_a, out_nc2, rsl_nc, list(buf_nc), sig_nc, u_override=tuple(bad_u))
+        nc2_ok = (out_nc2[0] != want24_a)
+    except _ZeroDenominatorError as exc_nc2:
+        nc2_ok = ("GENERAL_VQ_ROOT_LAMBDA_ZERO" in str(exc_nc2))
+    # Direct root-level zero-denominator negative control on general-q reversible-root engine
+    gen_root_zero_den_caught = False
+    try:
+        eng_r4_msb.root_extract_rev_3reg(
+            f_tabs24, t24_a, [0], rsl_nc, list(buf_nc), sig_nc, dec_override=(0,) * 16,
+        )
+    except _ZeroDenominatorError as exc_rzg:
+        gen_root_zero_den_caught = ("GENERAL_VQ_ROOT_LAMBDA_ZERO" in str(exc_rzg))
+    # Mutation control: GeneralCatalyticMVEngine.mul_node_reused_3reg MUST catch nonzero child residual!
     gen_child_res_caught = False
     try:
         ft_r2_mut = {1: tuple(tuple(_mv_f_generic(1, i, j, 12) for j in range(12)) for i in range(12))}
@@ -9370,10 +9414,8 @@ def run_module_6_general_r_and_live_r4_v44520():
     except _ChildResidualError as exc_gen:
         gen_child_res_caught = ("GENERAL_VQ_CHILD_" in str(exc_gen) and "RESIDUAL_NONZERO" in str(exc_gen))
     check(
-        (a1_nc1 == -1 or out_nc1[0] != want24_a)
-        and (a1_nc2 == -1 or out_nc2[0] != want24_a)
-        and gen_child_res_caught,
-        "sec5_genr_negctrls_r4_v44520_omitted_c15_nonS210_and_nonzero_child_residual",
+        nc1_ok and nc2_ok and gen_root_zero_den_caught and gen_child_res_caught,
+        "sec5_genr_negctrls_r4_v44520_omitted_c15_nonS210_root_zero_denom_and_child_residual",
     )
 
     # 4. 4-Prime Global Integer Crossover at (3, 2, 1, 1), n = 5040 + Colex Streaming + Balanced Cascade
@@ -10004,24 +10046,35 @@ def run_module_7_finite_model_a_toy_tm_suite():
         "sec5_modela_finite_b2_bennett_xor_oracle_9216_and_independent_576_ref_exact",
     )
 
-    # 3. Literal HPR Lemma 3.6 (arXiv:2602.14320v3, p. 17) Complete Depth-2 Padded Binary Gather Gadget
-    #    (a) Literal 4-leaf (x0, x1, x2, 0), 2-gather-node, 8-bit padded binary gadget for _f3_target in [12] (4-bit symbols -> 8-bit labels [256])
-    #        with dummy-slot & upper-padding validation, corruption controls, and bit-query reference across all 27*24 = 648 bit queries;
-    #    (b) Literal 4-leaf, 2-gather-node, 4-bit padded binary gadget (2-bit symbols -> 4-bit labels [16]) executed LIVE on V_48 3-reg U_root_rev (N=16, d=8);
-    #    (c) Retained compact N=12 pruned radix-3 semantic analogue live on V_48 (27/27 + 3/3).
+    # 3. Literal HPR Lemma 3.6 (arXiv:2602.14320v3, p. 17) Complete Depth-2 Padded Binary Gather Gadgets
+    #    (a) Tier 1 (preserves f_3): Literal 4-leaf (x0, x1, x2, 0), 2-gather-node, 8-bit padded binary gadget
+    #        for f_3: {0,1,2}^3 -> [12] (max = 10; 4-bit symbols -> 8-bit labels [256]), with unified validation
+    #        in BOTH value and bit-query helpers, reachable-domain 27 * 24 = 648 bit-query checks (explicitly
+    #        distinguished from complete ambient 256 x 256 truth-table verification), and dummy/padding rejections;
+    #    (b) Tier 2 (preserves g_3 := f_3 mod 4, extended by 0 on unused symbol 3): Literal 4-leaf, 2-gather-node,
+    #        4-bit padded binary gadget (2-bit symbols -> 4-bit labels [16]) executed LIVE on V_48 3-reg U_root_rev
+    #        (N = 16, d = 8) with independently hardcoded expected g_3 outputs (2, 0, 0) contrasted against f_3 (10, 8, 0);
+    #    (c) Tier 3 (preserves f_3): Retained compact N = 12 pruned radix-3 semantic analogue live on V_48 (27/27 + 3/3).
     mv6_12 = build_crt_sum_general_mv((2, 3), (2, 3), use_extra_row=True)
     eng_v48 = GeneralCatalyticMVEngine((2, 3), 7, 3, mv6_12, mask_mode="optimal")
 
     def _f3_target(x0, x1, x2):
         return (x0 + 2 * x1 + 3 * x2 + (x0 ^ x2)) % 12
 
-    # (a) Literal 8-bit padded HPR Lemma 3.6 complete depth-2 binary gather gadget (4 leaves: x0, x1, x2, 0; 2 gather nodes)
+    def _g3_target_2bit(x0, x1, x2):
+        """2-bit live target g_3: {0,1,2,3}^3 -> {0,1,2,3} defined by f_3 mod 4 on {0,1,2}^3,
+        extended totally by 0 whenever any unused symbol x_i == 3."""
+        if x0 >= 3 or x1 >= 3 or x2 >= 3:
+            return 0
+        return _f3_target(x0, x1, x2) & 3
+
+    # (a) Tier 1: Literal 8-bit padded HPR Lemma 3.6 complete depth-2 binary gather gadget preserving f_3
     def _hpr_l36_gather_8b(left_lbl, right_lbl):
         if (left_lbl >> 4) != 0 or (right_lbl >> 4) != 0:
             raise ValueError("HPR_L36_NONZERO_INPUT_PADDING")
         return (left_lbl & 15) | ((right_lbl & 15) << 4)
 
-    def _hpr_l36_root_8b(l_pack, r_pack):
+    def _hpr_l36_unpack_validate_8b(l_pack, r_pack):
         x0_u = l_pack & 15
         x1_u = (l_pack >> 4) & 15
         x2_u = r_pack & 15
@@ -10030,12 +10083,23 @@ def run_module_7_finite_model_a_toy_tm_suite():
             raise ValueError("HPR_L36_NONZERO_DUMMY_SLOT")
         if x0_u >= 3 or x1_u >= 3 or x2_u >= 3:
             raise ValueError("HPR_L36_DOMAIN_OUT_OF_RANGE")
+        return x0_u, x1_u, x2_u
+
+    def _hpr_l36_root_8b(l_pack, r_pack):
+        x0_u, x1_u, x2_u = _hpr_l36_unpack_validate_8b(l_pack, r_pack)
         return _f3_target(x0_u, x1_u, x2_u)
 
     def _hpr_l36_bit_query_gather(left_lbl, right_lbl, bit_k):
+        if (left_lbl >> 4) != 0 or (right_lbl >> 4) != 0:
+            raise ValueError("HPR_L36_NONZERO_INPUT_PADDING")
+        if bit_k < 0 or bit_k >= 8:
+            raise ValueError("HPR_L36_BIT_INDEX_OUT_OF_RANGE")
         return ((left_lbl >> bit_k) & 1) if bit_k < 4 else ((right_lbl >> (bit_k - 4)) & 1)
 
     def _hpr_l36_bit_query_root(l_pack, r_pack, bit_k):
+        if bit_k < 0 or bit_k >= 8:
+            raise ValueError("HPR_L36_BIT_INDEX_OUT_OF_RANGE")
+        _hpr_l36_unpack_validate_8b(l_pack, r_pack)
         if bit_k >= 4:
             return 0
         x0_b = sum((_hpr_l36_bit_query_gather(l_pack & 15, (l_pack >> 4) & 15, j) << j) for j in range(4))
@@ -10068,16 +10132,33 @@ def run_module_7_finite_model_a_toy_tm_suite():
         _hpr_l36_root_8b(_hpr_l36_gather_8b(1, 2), _hpr_l36_gather_8b(0, 1))
     except ValueError as exc_d:
         dum_rej = ("NONZERO_DUMMY_SLOT" in str(exc_d))
+    dum_bq_rej = False
+    try:
+        _hpr_l36_bit_query_root(_hpr_l36_gather_8b(1, 2), _hpr_l36_gather_8b(0, 1), 0)
+    except ValueError as exc_db:
+        dum_bq_rej = ("NONZERO_DUMMY_SLOT" in str(exc_db))
     pad_rej = False
     try:
         _hpr_l36_gather_8b(16, 0)
     except ValueError as exc_p:
         pad_rej = ("NONZERO_INPUT_PADDING" in str(exc_p))
-    if not (max_f3_seen == 10 and dum_rej and pad_rej):
+    if not (max_f3_seen == 10 and dum_rej and dum_bq_rej and pad_rej):
         l36_pad8_ok = False
 
-    # (b) Literal 4-leaf, 2-gather-node, 4-bit padded HPR Lemma 3.6 gadget (2-bit symbols -> 4-bit labels [16])
-    #     executed LIVE on V_48 3-register U_root_rev using exact S_6-MV family (N = 16, d = 8, binary V)!
+    # (b) Tier 2: Literal 4-leaf, 2-gather-node, 4-bit padded HPR Lemma 3.6 gadget (2-bit symbols -> 4-bit labels [16])
+    #     preserving g_3 := f_3 mod 4 (extended totally by 0 on unused symbol 3), executed LIVE on V_48 U_root_rev!
+    g3_diff_f3_cnt = 0
+    g3_total_ext_ok = True
+    for x0 in range(4):
+        for x1 in range(4):
+            for x2 in range(4):
+                gv = _g3_target_2bit(x0, x1, x2)
+                if x0 < 3 and x1 < 3 and x2 < 3:
+                    if gv != _f3_target(x0, x1, x2):
+                        g3_diff_f3_cnt += 1
+                else:
+                    if gv != 0:
+                        g3_total_ext_ok = False
     mv6_16 = build_crt_sum_general_mv((2, 3), (4, 4), use_extra_row=False)
     mv6_16_ok = (mv6_16["N"] == 16 and mv6_16["d"] == 8 and mv6_16["is_binary_v"])
     for i16, u16 in enumerate(mv6_16["U_nz"]):
@@ -10093,8 +10174,8 @@ def run_module_7_finite_model_a_toy_tm_suite():
     )
     f_r2b = tuple(
         tuple(
-            (_f3_target(l_p & 3, (l_p >> 2) & 3, r_p & 3) & 3)
-            if ((r_p >> 2) == 0 and (l_p & 3) < 3 and ((l_p >> 2) & 3) < 3 and (r_p & 3) < 3)
+            _g3_target_2bit(l_p & 3, (l_p >> 2) & 3, r_p & 3)
+            if ((r_p >> 2) == 0)
             else 0
             for r_p in range(16)
         )
@@ -10106,18 +10187,26 @@ def run_module_7_finite_model_a_toy_tm_suite():
     sig_l36_16 = eng_v48_16.find_mask(buf_l36_16, 24)
     act_l36_16 = eng_v48_16.active_indices(buf_l36_16, sig_l36_16)
     rsl_l36_16 = (act_l36_16[:8], act_l36_16[8:16], act_l36_16[16:24])
-    l36_pad4_live_ok = mv6_16_ok
-    for x0, x1, x2 in ((0, 1, 2), (2, 0, 1), (2, 2, 2)):
+    l36_pad4_live_ok = (mv6_16_ok and g3_total_ext_ok and g3_diff_f3_cnt == 19)
+    # Independently pinned expected outputs contrasting g_3 (2, 0, 0) vs. f_3 (10, 8, 0)
+    for x0, x1, x2, want_g3_pin, want_f3_pin in (
+        (0, 1, 2, 2, 10),
+        (2, 0, 1, 0, 8),
+        (2, 2, 2, 0, 0),
+    ):
         nd_pad4 = ("int", 3, ("int", 1, ("leaf", x0), ("leaf", x1)), ("int", 2, ("leaf", x2), ("leaf", 0)))
         ob4 = [0]
         a1_4, ad_4 = eng_v48_16.root_extract_rev_3reg(
             ftabs_l36_pad4, nd_pad4, ob4, rsl_l36_16, buf_l36_16, sig_l36_16, check_active_ref=act_l36_16,
         )
-        want_4 = _f3_target(x0, x1, x2) & 3
-        if ob4[0] != want_4 or (ob4[0] >> 2) != 0 or a1_4 != 0 or ad_4 != (0, 0) or buf_l36_16 != snap_l36_16:
+        if (
+            ob4[0] != want_g3_pin or _g3_target_2bit(x0, x1, x2) != want_g3_pin
+            or _f3_target(x0, x1, x2) != want_f3_pin
+            or (ob4[0] >> 2) != 0 or a1_4 != 0 or ad_4 != (0, 0) or buf_l36_16 != snap_l36_16
+        ):
             l36_pad4_live_ok = False
 
-    # (c) Retained compact N = 12 pruned radix-3 semantic analogue live on V_48 (explicitly labeled as analogue!)
+    # (c) Tier 3: Retained compact N = 12 pruned radix-3 semantic analogue preserving f_3 live on V_48
     f_gather_r3 = tuple(
         tuple((3 * i + j) if (i < 3 and j < 3) else 0 for j in range(12))
         for i in range(12)
@@ -10138,16 +10227,16 @@ def run_module_7_finite_model_a_toy_tm_suite():
     sig_l36 = eng_v48.find_mask(buf_l36, 15)
     act_l36 = eng_v48.active_indices(buf_l36, sig_l36)
     rsl_l36 = (act_l36[:5], act_l36[5:10], act_l36[10:15])
-    for x0, x1, x2 in ((0, 1, 2), (2, 0, 1), (2, 2, 2)):
+    for x0, x1, x2, want_f3_pin in ((0, 1, 2, 10), (2, 0, 1, 8), (2, 2, 2, 0)):
         nd_l36 = ("int", 2, ("int", 1, ("leaf", x0), ("leaf", x1)), ("leaf", x2))
         ob = [0]
         a1_l, ad_l = eng_v48.root_extract_rev_3reg(ftabs_r3, nd_l36, ob, rsl_l36, buf_l36, sig_l36, check_active_ref=act_l36)
-        if ob[0] != _f3_target(x0, x1, x2) or a1_l != 0 or ad_l != (0, 0) or buf_l36 != snap_l36:
+        if ob[0] != want_f3_pin or a1_l != 0 or ad_l != (0, 0) or buf_l36 != snap_l36:
             l36_r3_ok = False
-    record_inner_witness(27 + 27 * 24 + 2 + 256 + 3 + 27 + 3)
+    record_inner_witness(27 + 27 * 24 + 3 + 64 + 256 + 3 + 27 + 3)
     check(
         l36_pad8_ok and l36_pad4_live_ok and l36_r3_ok,
-        "sec5_modela_literal_hpr_lemma36_padded_binary_gather_live_v48_and_radix3_analogue",
+        "sec5_modela_hpr_lemma36_8bit_f3_4bit_g3_live_v48_and_radix3_f3_analogue",
     )
 
     # 4. Full 64/64 Cartesian Classical Compiled Toy TM Matrix + mult-2 counter + missing-graph negctrl
