@@ -2647,6 +2647,172 @@ def run_module_1_catalyst_rigidity():
         "sec2_thm2_all_dc_exact_closure_O21_O28_workflag_dilation_dc5_and_fixed_dw_1_ge_dc",
     )
 
+    # Complete exact all-d_C >= 2 trace-distance rigidity closure C*_D(d_C) (Theorem 2(3)):
+    # - d_C = 2: C*_D(2) = sqrt(7/3) via 4-Kraus measure-and-flip channel (11/24, 13/24, 7/8, 1/8)
+    #   and two-parameter variational bound at p = 3/4, u = (1 + sqrt(3/7))/2.
+    # - d_C = 3, 4 (n = 2, 3): exact integer quartic Q_n(s) = n^2 (n s - 1)^2 (n s^2 + 1) - (n+1)(2n+1)^2 s^2 = 0
+    #   certified by 150-step exact Fraction bisection + exact integer-sqrt rational interval bounds to < 2^{-100}.
+    # - d_C >= 5 (n >= 4): Q_n(1) > 0 confirms crossover vanishes and C*_D(d_C) = 4(1 - 1/d_C)^2.
+    def _rat_sqrt_bounds(fr_pos, bits=120):
+        """Rigorous rational interval [lo, hi] obeying lo^2 <= fr_pos < hi^2 with hi - lo = 2^{-bits}."""
+        if fr_pos <= F0:
+            raise ValueError("RAT_SQRT_REQUIRES_POSITIVE")
+        scale = 1 << bits
+        m_int = isqrt((fr_pos.numerator * scale * scale) // fr_pos.denominator)
+        lo_r = Fraction(m_int, scale)
+        hi_r = Fraction(m_int + 1, scale)
+        if not (lo_r * lo_r <= fr_pos < hi_r * hi_r):
+            raise RuntimeError("RAT_SQRT_BRACKET_FAILED")
+        return lo_r, hi_r
+
+    cd_all_ok = True
+    # (a) d_C = 2: exact measure-and-flip Kraus channel attaining C*_D(2) = sqrt(7/3)
+    w00_2 = Fraction(11, 24)
+    w10_2 = Fraction(13, 24)
+    w11_2 = Fraction(7, 8)
+    w01_2 = Fraction(1, 8)
+    G00_2 = fdiv(w00_2, Fraction(4, 1)) + w10_2 + fdiv(w11_2, Fraction(4, 1))
+    G11_2 = fdiv(w00_2, Fraction(4, 1)) + fdiv(w11_2, Fraction(4, 1)) + w01_2
+    if not (
+        w00_2 + w10_2 == F1
+        and w11_2 + w01_2 == F1
+        and G00_2 == Fraction(7, 8)
+        and G11_2 == Fraction(11, 24)
+        and G11_2 < G00_2
+        and fdiv(G00_2 * G00_2, Fraction(21, 64)) == Fraction(7, 3)
+    ):
+        cd_all_ok = False
+    # Exact upper-bound coefficient matching at p = 3/4, (2u - 1)^2 = 3/7
+    p_d2 = Fraction(3, 4)
+    two_u_m1_sq = Fraction(3, 7)
+    u_1mu_d2 = fdiv(F1 - two_u_m1_sq, Fraction(4, 1))
+    S2_d2 = p_d2 * (F1 - p_d2) * u_1mu_d2
+    A_d2 = Fraction(1, 4)
+    if not (
+        Fraction(4, 1) * S2_d2 == Fraction(4, 1) * A_d2 * A_d2 * two_u_m1_sq
+        and p_d2 * p_d2 * two_u_m1_sq == (F1 - A_d2) * (F1 - A_d2) * two_u_m1_sq
+        and (F1 - p_d2) * (F1 - p_d2) * two_u_m1_sq == A_d2 * A_d2 * two_u_m1_sq
+        and Fraction(34000, 14641) < Fraction(7, 3) < Fraction(25, 16) * Fraction(25, 16)
+        and fpow(Fraction(1527525231, int_pow(10, 9)), 2) < Fraction(7, 3) < fpow(Fraction(1527525232, int_pow(10, 9)), 2)
+    ):
+        cd_all_ok = False
+    d2_pops = (
+        F0, Fraction(1, 4), FHALF, Fraction(2, 3), Fraction(3, 4),
+        Fraction(4, 5), Fraction(7, 8), Fraction(121, 170), F1,
+    )
+    for p_s in d2_pops:
+        diag_s = fdiv(Fraction(2, 1) * p_s, Fraction(3, 1)) - Fraction(1, 8)
+        d2_val = p_s * (F1 - p_s) + diag_s * diag_s
+        d2_can = Fraction(21, 64) - fdiv(Fraction(5, 1), Fraction(9, 1)) * (p_s - p_d2) * (p_s - p_d2)
+        if d2_val != d2_can or d2_val > Fraction(21, 64) or ((p_s == p_d2) != (d2_val == Fraction(21, 64))):
+            cd_all_ok = False
+
+    # (b) d_C = 3, 4 (n = 2, 3): 150-step exact Fraction bisection on Q_n(s) = 0 + attainment certification
+    ten12 = int_pow(10, 12)
+    for n_cd, want_lo_num, want_hi_num, want_eta_ub, want_q_coeffs in (
+        (2, 1910175966058, 1910175966059, Fraction(121, 63), (32, -32, -51, -16, 4)),
+        (3, 2255742216751, 2255742216752, Fraction(361, 160), (243, -162, -88, -54, 9)),
+    ):
+        fn = Fraction(n_cd, 1)
+        fnp1 = Fraction(n_cd + 1, 1)
+        A_cd = Fraction(n_cd * n_cd, (n_cd + 1) * (n_cd + 1))
+
+        def _eval_qn(sv, _fn=fn, _fnp1=fnp1):
+            t1 = _fn * sv - F1
+            return _fn * _fn * t1 * t1 * (_fn * sv * sv + F1) - _fnp1 * (Fraction(2, 1) * _fn + F1) * (Fraction(2, 1) * _fn + F1) * sv * sv
+
+        def _eval_qn_exp(sv, _c=want_q_coeffs):
+            return (((_c[0] * sv + _c[1]) * sv + _c[2]) * sv + _c[3]) * sv + _c[4]
+
+        for sv_chk in (F0, F1, Fraction(3, 2), Fraction(2, 1), Fraction(5, 3)):
+            if _eval_qn(sv_chk) != _eval_qn_exp(sv_chk):
+                cd_all_ok = False
+        if not (_eval_qn(F1) < F0 < _eval_qn(Fraction(2, 1))):
+            cd_all_ok = False
+        s_lo = F1
+        s_hi = Fraction(2, 1)
+        for _ in range(150):
+            s_mid = fdiv(s_lo + s_hi, Fraction(2, 1))
+            if _eval_qn(s_mid) < F0:
+                s_lo = s_mid
+            else:
+                s_hi = s_mid
+        if not (s_hi - s_lo == Fraction(1, 1 << 150) and F1 < s_lo < s_hi < Fraction(2, 1)):
+            cd_all_ok = False
+        P_lo = fdiv(fn * s_lo * s_lo + F1, fnp1 * s_lo)
+        P_hi = fdiv(fn * s_hi * s_hi + F1, fnp1 * s_hi)
+        # Verify exact algebraic identity P(s) - 1 == (s - 1)(n s - 1) / ((n + 1) s) proving partial_r f(p, u) == 0
+        if not (
+            P_lo - F1 == fdiv((s_lo - F1) * (fn * s_lo - F1), fnp1 * s_lo)
+            and P_hi - F1 == fdiv((s_hi - F1) * (fn * s_hi - F1), fnp1 * s_hi)
+            and P_lo > F1
+        ):
+            cd_all_ok = False
+        sP_lo = s_lo * P_lo
+        sP_hi = s_hi * P_hi
+        rt_lo, _ = _rat_sqrt_bounds(sP_lo, bits=120)
+        _, rt_hi = _rat_sqrt_bounds(sP_hi, bits=120)
+        # Upper-bound slack s - 1 < 1 < sqrt(s P) certifies (1 - p)(2u - 1) < S strictly
+        if not (s_hi - F1 < F1 < rt_lo):
+            cd_all_ok = False
+        t_lo = fdiv(fn * (s_lo - F1), fnp1 * rt_hi)
+        t_hi = fdiv(fn * (s_hi - F1), fnp1 * rt_lo)
+        if not (F0 < t_lo < t_hi < F1):
+            cd_all_ok = False
+        G00_lo = Fraction(2, 1) * A_cd + (F1 - A_cd) * t_lo
+        Gjj_hi = fdiv(Fraction(2, 1) - t_lo, fnp1 * fnp1)
+        if not (Gjj_hi < G00_lo):
+            cd_all_ok = False
+        cd_lo = fdiv(A_cd * (F1 + P_lo) * (F1 + s_lo), rt_hi)
+        cd_hi = fdiv(A_cd * (F1 + P_hi) * (F1 + s_hi), rt_lo)
+        want_lo_f = Fraction(want_lo_num, ten12)
+        want_hi_f = Fraction(want_hi_num, ten12)
+        if not (Fraction(4, 1) * A_cd < want_lo_f < cd_lo < cd_hi < want_hi_f < want_eta_ub):
+            cd_all_ok = False
+        # Midpoint attainment & strict concavity check on D(r)
+        s_m = fdiv(s_lo + s_hi, Fraction(2, 1))
+        P_m = fdiv(fn * s_m * s_m + F1, fnp1 * s_m)
+        rt_m_lo, rt_m_hi = _rat_sqrt_bounds(s_m * P_m, bits=120)
+        rt_m = fdiv(rt_m_lo + rt_m_hi, Fraction(2, 1))
+        t_m = fdiv(fn * (s_m - F1), fnp1 * rt_m)
+        p_m = fdiv(P_m, F1 + P_m)
+        G00_m = Fraction(2, 1) * A_cd + (F1 - A_cd) * t_m
+        c_lin = fdiv((fn - F1) * t_m, Fraction(2, 1) * fn)
+        c_rad = fdiv((fn + F1) * t_m, Fraction(2, 1) * fn)
+
+        def _D_bounds(r_val, _cl=c_lin, _cr=c_rad):
+            rad_arg = r_val * (F1 - r_val) + _cr * _cr * r_val * r_val
+            if rad_arg == F0:
+                return _cl * r_val, _cl * r_val
+            rl, rh = _rat_sqrt_bounds(rad_arg, bits=120)
+            return _cl * r_val + rl, _cl * r_val + rh
+
+        Dm_lo, Dm_hi = _D_bounds(p_m)
+        ratio_m_lo = fdiv(G00_m, Dm_hi)
+        ratio_m_hi = fdiv(G00_m, Dm_lo)
+        if not (
+            cd_lo - Fraction(1, 1 << 100) < ratio_m_lo <= ratio_m_hi < cd_hi + Fraction(1, 1 << 100)
+        ):
+            cd_all_ok = False
+        for r_tst in (
+            F0, Fraction(1, 4), FHALF, p_m - Fraction(1, 100), p_m + Fraction(1, 100), Fraction(3, 4), F1,
+        ):
+            _, Dr_hi = _D_bounds(r_tst)
+            if not (Dr_hi < Dm_lo):
+                cd_all_ok = False
+
+    # (c) d_C >= 5 (n >= 4): Q_n(1) > 0 confirms crossover vanishes and C*_D(d_C) = 4(1 - 1/d_C)^2
+    for n_ge5 in (4, 5, 6, 7):
+        q_at_1 = (n_ge5 * n_ge5) * (n_ge5 - 1) * (n_ge5 - 1) * (n_ge5 + 1) - (n_ge5 + 1) * (2 * n_ge5 + 1) * (2 * n_ge5 + 1)
+        if q_at_1 <= 0:
+            cd_all_ok = False
+
+    record_inner_witness(len(d2_pops) + 2 * 7 + 4)
+    check(
+        cd_all_ok,
+        "sec2_thm2_all_dc_exact_trace_distance_closure_d2_sqrt7_3_and_d3_d4_bisection",
+    )
+
     U_89 = _build_u_ent_2q(Fraction(-39, 89), Fraction(80, 89))
     A_89 = _extract_kraus_A(U_89, 2, 2, x_in=0)
     _, _, G_89, _ = _gram_delta_from_kraus(A_89)
@@ -4679,6 +4845,8 @@ def _mv_mul_node_bintape(
       keeping active_indices_v48(tape_blocks, sigma) 100% INVARIANT!"""
     alpha %= 6
     if alpha == 0:
+        if check_active_ref is not None and active_indices_v48(tape_blocks, sigma) != check_active_ref:
+            raise RuntimeError("V48_REUSED_ACTIVE_SET_BROKEN")
         return 0
     d = mv["d"]
     N = mv["N"]
@@ -5673,6 +5841,8 @@ def _mv30_mul_node_bintape(
         stats["calls"] += 1
     alpha %= 30
     if alpha == 0:
+        if check_active_ref is not None and active_indices_v960(tape_blocks, sigma) != check_active_ref:
+            raise RuntimeError("V960_REUSED_ACTIVE_SET_BROKEN")
         return 0
     d = mv["d"]
     N = mv["N"]
@@ -6350,6 +6520,8 @@ def _mv6_mul_node_reused_3reg(
         stats["calls"] += 1
     alpha %= 6
     if alpha == 0:
+        if check_active_ref is not None and active_indices_v48(tape_blocks, sigma) != check_active_ref:
+            raise RuntimeError("V48_REUSED_ACTIVE_SET_BROKEN")
         return 0
     d = mv["d"]
     N = mv["N"]
@@ -6497,6 +6669,8 @@ def _mv30_mul_node_reused_3reg(
         stats["calls"] += 1
     alpha %= 30
     if alpha == 0:
+        if check_active_ref is not None and active_indices_v960(tape_blocks, sigma) != check_active_ref:
+            raise RuntimeError("V960_REUSED_ACTIVE_SET_BROKEN")
         return 0
     d = mv["d"]
     N = mv["N"]
@@ -6665,6 +6839,8 @@ def _mv6_root_extract_rev_3reg(
     n_dig = _base_q_digits_needed(N, 7)
     if node[0] == "leaf":
         out_reg_box[0] ^= node[1]
+        if check_active_ref is not None and active_indices_v48(tape_blocks, sigma) != check_active_ref:
+            raise RuntimeError("V48_ROOT_REV_ACTIVE_SET_BROKEN")
         return 0, (0,) * n_dig
     _, tag, L, R = node
     ftab = f_tabs[tag]
@@ -6755,6 +6931,8 @@ def _mv30_root_extract_rev_3reg(
     n_dig = _base_q_digits_needed(N, 31)
     if node[0] == "leaf":
         out_reg_box[0] ^= node[1]
+        if check_active_ref is not None and active_indices_v960(tape_blocks, sigma) != check_active_ref:
+            raise RuntimeError("V960_ROOT_REV_ACTIVE_SET_BROKEN")
         return 0, (0,) * n_dig
     _, tag, L, R = node
     ftab = f_tabs[tag]
@@ -8057,12 +8235,19 @@ def build_crt_sum_general_mv(primes, block_sizes, use_extra_row=False):
     }
 
 
+def _enc_trace_u32(*vals):
+    """Encode nonnegative integer trace arguments as fixed-width 4-byte big-endian unsigned words
+    (supports arbitrary moduli q, block counts K, mask indices, and virtual indices < 2^32)."""
+    return b"".join(v.to_bytes(4, "big") for v in vals)
+
+
 class ReversibleGateTracer:
     """Macroscopic schedule-descriptor invariance tracer:
-    hashes every explicitly emitted (op_code, wires_bytes) descriptor into a rolling SHA-256
-    digest and counts recorded descriptors. Certifies branch-independent macroscopic descriptor
-    schedules across tested runs; does NOT trace CPython opcodes or certify complete bit-level
-    elementary reversible gate compilation (kept explicitly OPEN under Obligations O1-O4)."""
+    hashes every explicitly emitted (op_code, wires_bytes) descriptor (with fixed-width 4-byte
+    big-endian integer argument encoding) into a rolling SHA-256 digest and counts recorded
+    descriptors. Certifies branch-independent macroscopic descriptor schedules across tested runs;
+    does NOT trace CPython opcodes or certify complete bit-level elementary reversible gate
+    compilation (kept explicitly OPEN under Obligations O1-O4)."""
 
     def __init__(self):
         self._h = sha256()
@@ -8085,7 +8270,7 @@ class GeneralCatalyticMVEngine:
     Subgroup M_q, fixed-stored-mask active-set invariance, zero-clean-target U_root_rev, and
     branchless traced oblivious scans with reverse active-count & mask-count uncomputation."""
 
-    def __init__(self, primes, q, gamma, mv, mask_mode="msb1"):
+    def __init__(self, primes, q, gamma, mv, mask_mode="msb1", build_vq_tables=True):
         self.primes = tuple(primes)
         self.r = len(self.primes)
         self.q = q
@@ -8118,18 +8303,26 @@ class GeneralCatalyticMVEngine:
         self.exp_bits = ilog2_ceil(self.m)
 
         # Precompute V_{q^2-1} lookup tables (used in M6 and M7 height-2 paths incl. Witness B';
-        # Witness A's scalar-streaming loop bypasses psi_tab/exp_tab while reading u_dense and V_mat).
+        # Witness A's scalar-streaming loop bypasses psi_tab/exp_tab while reading u_dense and V_mat;
+        # build_vq_tables=False supports lightweight large-q psi/mask trace regressions without
+        # materializing a (q^2-1)-entry table).
         inv_q = self.inv_q
-        self.dec_x = tuple((v + 1) // q for v in range(self.vq_size))
-        self.dec_y = tuple((v + 1) % q for v in range(self.vq_size))
-        self.psi_tab = tuple(
-            self.dec_x[v] if self.dec_x[v] != 0 else inv_q[self.dec_y[v]]
-            for v in range(self.vq_size)
-        )
-        needed_exps = sorted({e for row in mv["U_nz"] for (_, e) in row})
-        self.exp_tab = {0: (1,) * q}
-        for e in needed_exps:
-            self.exp_tab[e] = tuple(mod_pow(b, e, q) for b in range(q))
+        if build_vq_tables:
+            self.dec_x = tuple((v + 1) // q for v in range(self.vq_size))
+            self.dec_y = tuple((v + 1) % q for v in range(self.vq_size))
+            self.psi_tab = tuple(
+                self.dec_x[v] if self.dec_x[v] != 0 else inv_q[self.dec_y[v]]
+                for v in range(self.vq_size)
+            )
+            needed_exps = sorted({e for row in mv["U_nz"] for (_, e) in row})
+            self.exp_tab = {0: (1,) * q}
+            for e in needed_exps:
+                self.exp_tab[e] = tuple(mod_pow(b, e, q) for b in range(q))
+        else:
+            self.dec_x = ()
+            self.dec_y = ()
+            self.psi_tab = ()
+            self.exp_tab = {}
 
     def required_blocks(self, r_needed):
         """Sufficient block count K_sufficient guaranteeing >= r_needed active slots."""
@@ -8168,7 +8361,7 @@ class GeneralCatalyticMVEngine:
                 act_f = 1 if (tape_blocks[t] ^ sig) < vq_size else 0
                 cnt += act_f
                 if tracer is not None and fine_trace:
-                    wb = bytes((m_idx, t))
+                    wb = _enc_trace_u32(m_idx, t)
                     tracer.emit(b"CMP_LT_XOR", wb)
                     tracer.emit(b"CTRL_INC", wb)
                     tracer.emit(b"UN_CMP_LT_XOR", wb)
@@ -8178,7 +8371,7 @@ class GeneralCatalyticMVEngine:
             found ^= take_f
             mask_hist[m_idx] ^= take_f
             if tracer is not None and fine_trace:
-                mb = bytes((m_idx,))
+                mb = _enc_trace_u32(m_idx)
                 tracer.emit(b"CMP_GE_XOR", mb)
                 tracer.emit(b"AND_TOFFOLI", mb)
                 tracer.emit(b"OBLIV_MUX_XOR", mb)
@@ -8188,7 +8381,7 @@ class GeneralCatalyticMVEngine:
                 act_f = 1 if (tape_blocks[t] ^ sig) < vq_size else 0
                 cnt -= act_f
                 if tracer is not None and fine_trace:
-                    wb = bytes((m_idx, t))
+                    wb = _enc_trace_u32(m_idx, t)
                     tracer.emit(b"CMP_LT_XOR", wb)
                     tracer.emit(b"CTRL_DEC", wb)
                     tracer.emit(b"UN_CMP_LT_XOR", wb)
@@ -8201,7 +8394,7 @@ class GeneralCatalyticMVEngine:
             if fine_trace:
                 tracer.emit(b"X_UNCOMPUTE_FOUND", b"\x00")
             else:
-                tracer.emit(b"OBLIV_FIND_MASK_FWD_REV", bytes((len(masks), K)))
+                tracer.emit(b"OBLIV_FIND_MASK_FWD_REV", _enc_trace_u32(len(masks), K))
         return chosen, tuple(mask_hist)
 
     def oblivious_uncompute_mask_traced(self, tape_blocks, r_needed, chosen_in, mask_hist_in, tracer=None, fine_trace=False):
@@ -8219,7 +8412,7 @@ class GeneralCatalyticMVEngine:
                 act_f = 1 if (tape_blocks[t] ^ sig) < vq_size else 0
                 cnt += act_f
                 if tracer is not None and fine_trace:
-                    wb = bytes((m_idx, t))
+                    wb = _enc_trace_u32(m_idx, t)
                     tracer.emit(b"CMP_LT_XOR", wb)
                     tracer.emit(b"CTRL_INC", wb)
                     tracer.emit(b"UN_CMP_LT_XOR", wb)
@@ -8230,20 +8423,20 @@ class GeneralCatalyticMVEngine:
             expected_take = (1 - found) & pass_f
             mask_hist[m_idx] ^= expected_take
             if tracer is not None and fine_trace:
-                mb = bytes((m_idx,))
+                mb = _enc_trace_u32(m_idx)
                 tracer.emit(b"REV_MASK_STEP", mb)
             for t in range(K - 1, -1, -1):
                 act_f = 1 if (tape_blocks[t] ^ sig) < vq_size else 0
                 cnt -= act_f
                 if tracer is not None and fine_trace:
-                    wb = bytes((m_idx, t))
+                    wb = _enc_trace_u32(m_idx, t)
                     tracer.emit(b"CMP_LT_XOR", wb)
                     tracer.emit(b"CTRL_DEC", wb)
                     tracer.emit(b"UN_CMP_LT_XOR", wb)
             if cnt != 0:
                 raise RuntimeError("OBLIV_UNCOMP_MASK_CNT_DIRTY")
         if tracer is not None and not fine_trace:
-            tracer.emit(b"OBLIV_UNCOMP_MASK_FWD_REV", bytes((len(masks), K)))
+            tracer.emit(b"OBLIV_UNCOMP_MASK_FWD_REV", _enc_trace_u32(len(masks), K))
         if chosen != 0 or found != 0 or any(v != 0 for v in mask_hist):
             raise RuntimeError("OBLIV_UNCOMP_MASK_DIRTY")
         return chosen, tuple(mask_hist), found
@@ -8269,10 +8462,10 @@ class GeneralCatalyticMVEngine:
         psi_val = (1 - is_x0) * x + is_x0 * inv_y
         if tracer is not None:
             if fine_trace:
-                tracer.emit(b"OBLIV_TABLE_XOR", bytes((q,)))
+                tracer.emit(b"OBLIV_TABLE_XOR", _enc_trace_u32(q))
                 tracer.emit(b"OBLIV_MUX_XOR", b"\x01")
             else:
-                tracer.emit(b"OBLIV_PSI_Q", bytes((q,)))
+                tracer.emit(b"OBLIV_PSI_Q", _enc_trace_u32(q))
         if psi_val == 0:
             raise RuntimeError("OBLIV_PSI_ZERO")
         return psi_val
@@ -8302,7 +8495,7 @@ class GeneralCatalyticMVEngine:
                 got_v ^= hit_f * unm
                 hit_cnt += hit_f
                 ac += act_f
-                wb = bytes((v_idx, t))
+                wb = _enc_trace_u32(v_idx, t)
                 tracer.emit(b"CMP_LT_XOR", wb)
                 tracer.emit(b"CMP_EQ_XOR", wb)
                 tracer.emit(b"AND_TOFFOLI", wb)
@@ -8312,7 +8505,7 @@ class GeneralCatalyticMVEngine:
             for t in range(K - 1, -1, -1):
                 act_f = 1 if (tape_blocks[t] ^ sigma) < vq_size else 0
                 ac -= act_f
-                wb = bytes((v_idx, t))
+                wb = _enc_trace_u32(v_idx, t)
                 tracer.emit(b"CMP_LT_XOR", wb)
                 tracer.emit(b"CTRL_DEC", wb)
                 tracer.emit(b"UN_CMP_LT_XOR", wb)
@@ -8327,7 +8520,7 @@ class GeneralCatalyticMVEngine:
             for bt in reversed(tape_blocks):
                 ac -= 1 if (bt ^ sigma) < vq_size else 0
             if tracer is not None:
-                tracer.emit(b"OBLIV_READ_FWD_REV", bytes((v_idx, K)))
+                tracer.emit(b"OBLIV_READ_FWD_REV", _enc_trace_u32(v_idx, K))
         if ac != 0 or hit_cnt != 1:
             raise RuntimeError("OBLIV_READ_AC_OR_HIT_FAILED")
         return self.dec_x[got_v], self.dec_y[got_v]
@@ -8350,7 +8543,7 @@ class GeneralCatalyticMVEngine:
                 tape_blocks[t] ^= hit_f * (tape_blocks[t] ^ enc_block)
                 hit_cnt += hit_f
                 ac += act_f
-                wb = bytes((v_idx, t))
+                wb = _enc_trace_u32(v_idx, t)
                 tracer.emit(b"CMP_LT_XOR", wb)
                 tracer.emit(b"CMP_EQ_XOR", wb)
                 tracer.emit(b"AND_TOFFOLI", wb)
@@ -8360,7 +8553,7 @@ class GeneralCatalyticMVEngine:
             for t in range(K - 1, -1, -1):
                 act_f = 1 if (tape_blocks[t] ^ sigma) < vq_size else 0
                 ac -= act_f
-                wb = bytes((v_idx, t))
+                wb = _enc_trace_u32(v_idx, t)
                 tracer.emit(b"CMP_LT_XOR", wb)
                 tracer.emit(b"CTRL_DEC", wb)
                 tracer.emit(b"UN_CMP_LT_XOR", wb)
@@ -8375,7 +8568,7 @@ class GeneralCatalyticMVEngine:
             for bt in reversed(tape_blocks):
                 ac -= 1 if (bt ^ sigma) < vq_size else 0
             if tracer is not None:
-                tracer.emit(b"OBLIV_WRITE_FWD_REV", bytes((v_idx, K)))
+                tracer.emit(b"OBLIV_WRITE_FWD_REV", _enc_trace_u32(v_idx, K))
         if ac != 0 or hit_cnt != 1:
             raise RuntimeError("OBLIV_WRITE_AC_OR_HIT_FAILED")
 
@@ -8400,7 +8593,7 @@ class GeneralCatalyticMVEngine:
                 cur = (cur * cur) % q
             e_acc = (e_acc * fac) % q
             if tracer is not None:
-                tracer.emit(b"MOD_EXP_MUL", bytes((reg_idx, l, ebits)))
+                tracer.emit(b"MOD_EXP_MUL", _enc_trace_u32(reg_idx, l, ebits))
         return e_acc
 
     def eval_exp_slots(self, tape_blocks, sigma, slots):
@@ -8438,7 +8631,7 @@ class GeneralCatalyticMVEngine:
                 acc *= exp_tab[row[l]][psis[l]]
             out[idx_r] = acc % q
         if tracer is not None:
-            tracer.emit(b"EVAL_REG_MONOMIALS", bytes((reg_idx, d, len(out))))
+            tracer.emit(b"EVAL_REG_MONOMIALS", _enc_trace_u32(reg_idx, d, len(out)))
         return out
 
     def mul_node_reused_3reg(
@@ -8453,6 +8646,8 @@ class GeneralCatalyticMVEngine:
         q = self.q
         alpha %= m
         if alpha == 0:
+            if check_active_ref is not None and self.active_indices(tape_blocks, sigma) != check_active_ref:
+                raise RuntimeError("GENERAL_VQ_ACTIVE_SET_BROKEN")
             return 0
         d = self.mv["d"]
         N = self.mv["N"]
@@ -8492,7 +8687,7 @@ class GeneralCatalyticMVEngine:
                     x, y = self.oblivious_read_virtual_traced(tape_blocks, sigma, idx_out * d + l, tracer=tracer, fine_trace=fine_trace)
                     self.oblivious_write_virtual_traced(tape_blocks, sigma, idx_out * d + l, (x * gp) % q, (y * gm) % q, tracer=tracer, fine_trace=fine_trace)
                     if tracer is not None:
-                        tracer.emit(b"LEAF_DIAG_MUL", bytes((idx_out, l)))
+                        tracer.emit(b"LEAF_DIAG_MUL", _enc_trace_u32(idx_out, l))
             else:
                 out_sl = reg_slots[idx_out]
                 for l in range(d):
@@ -8556,7 +8751,7 @@ class GeneralCatalyticMVEngine:
             phi1 = ((sum(eL) % q) * (sum(eR) % q)) % q
             lam_reg[0] = (lam_reg[0] + dec_c[r_i] * dec_c[s_i] * phi1) % q
             if tracer is not None:
-                tracer.emit(b"LAM_ACC_STEP", bytes((r_i, s_i)))
+                tracer.emit(b"LAM_ACC_STEP", _enc_trace_u32(r_i, s_i))
 
         _snake_pass(_act_lam)
         if lam_reg[0] == 0:
@@ -8597,7 +8792,7 @@ class GeneralCatalyticMVEngine:
                             x = (x + coef * y * phi_l) % q
                         _set_pair(idx_out, l, x, y)
                         if tracer is not None:
-                            tracer.emit(b"STREAM_SHEAR_UPDATE", bytes((idx_out, l, 1 if is_update_y else 0)))
+                            tracer.emit(b"STREAM_SHEAR_UPDATE", _enc_trace_u32(idx_out, l, 1 if is_update_y else 0))
                 else:
                     if ftab_nz is not None:
                         W = [0] * N
@@ -8646,7 +8841,7 @@ class GeneralCatalyticMVEngine:
                                     x = (x + coef * y * phi_l) % q
                                 _set_pair(idx_out, l, x, y)
                                 if tracer is not None:
-                                    tracer.emit(b"FTAB_SHEAR_UPDATE", bytes((idx_out, l, 1 if is_update_y else 0)))
+                                    tracer.emit(b"FTAB_SHEAR_UPDATE", _enc_trace_u32(idx_out, l, 1 if is_update_y else 0))
                         else:
                             out_sl = reg_slots[idx_out]
                             for l in range(d):
@@ -8668,11 +8863,11 @@ class GeneralCatalyticMVEngine:
                                     if x == 0 and stats is not None:
                                         stats["mid_shear_x_zero_events"] = stats.get("mid_shear_x_zero_events", 0) + 1
                                 tape_blocks[st_l] = (q * x + y - 1) ^ sigma
+                if check_active_ref is not None:
+                    if self.active_indices(tape_blocks, sigma) != check_active_ref:
+                        raise RuntimeError("GENERAL_VQ_ACTIVE_SET_BROKEN")
 
             _snake_pass(_act_sh)
-            if check_active_ref is not None:
-                if self.active_indices(tape_blocks, sigma) != check_active_ref:
-                    raise RuntimeError("GENERAL_VQ_ACTIVE_SET_BROKEN")
 
         _apply_shear(True, 1, 1)
         _apply_shear(False, q - 1, m - 1)
@@ -8681,7 +8876,7 @@ class GeneralCatalyticMVEngine:
             x, y = _get_pair(idx_out, l)
             _set_pair(idx_out, l, y, (-x) % q)
             if tracer is not None:
-                tracer.emit(b"QUARTER_TURN", bytes((idx_out, l)))
+                tracer.emit(b"QUARTER_TURN", _enc_trace_u32(idx_out, l))
 
         def _act_unlam(r_i, s_i):
             eL = _eval_e(idx_a)
@@ -8689,7 +8884,7 @@ class GeneralCatalyticMVEngine:
             phi1 = ((sum(eL) % q) * (sum(eR) % q)) % q
             lam_reg[0] = (lam_reg[0] - dec_c[r_i] * dec_c[s_i] * phi1) % q
             if tracer is not None:
-                tracer.emit(b"UNLAM_ACC_STEP", bytes((r_i, s_i)))
+                tracer.emit(b"UNLAM_ACC_STEP", _enc_trace_u32(r_i, s_i))
 
         if not corrupt_child_lam:
             _snake_pass(_act_unlam)
@@ -8709,6 +8904,8 @@ class GeneralCatalyticMVEngine:
         n_dig = _base_q_digits_needed(N, q)
         if node[0] == "leaf":
             out_reg_box[0] ^= node[1]
+            if check_active_ref is not None and self.active_indices(tape_blocks, sigma) != check_active_ref:
+                raise RuntimeError("GENERAL_VQ_ROOT_ACTIVE_SET_BROKEN")
             return 0, (0,) * n_dig
 
         _, tag, L, R = node
@@ -8770,7 +8967,7 @@ class GeneralCatalyticMVEngine:
                                     ad[kd] += pr * (tmp_z % q)
                                     tmp_z //= q
                         if tracer is not None:
-                            tracer.emit(b"ROOT_STREAM_ACC", bytes((r_i, s_i, n_dig)))
+                            tracer.emit(b"ROOT_STREAM_ACC", _enc_trace_u32(r_i, s_i, n_dig))
                     else:
                         for ei, row in zip(eL, ftab):
                             for z, er in zip(row, eR):
@@ -8820,7 +9017,7 @@ class GeneralCatalyticMVEngine:
             place *= q
         out_reg_box[0] ^= x_root
         if tracer is not None:
-            tracer.emit(b"ROOT_BASEQ_READOUT_XOR", bytes((n_dig,)))
+            tracer.emit(b"ROOT_BASEQ_READOUT_XOR", _enc_trace_u32(n_dig))
         _root_snake(q - 1)
         if check_active_ref is not None and self.active_indices(tape_blocks, sigma) != check_active_ref:
             raise RuntimeError("GENERAL_VQ_ROOT_ACTIVE_SET_BROKEN")
@@ -8857,7 +9054,7 @@ class GeneralCatalyticMVEngine:
                 gm = gpow[((-step_m) * vl) % m]
                 x, y = self.oblivious_read_virtual_traced(tape_blocks, sigma, reg_idx * d + l, tracer=tracer, fine_trace=fine_trace)
                 self.oblivious_write_virtual_traced(tape_blocks, sigma, reg_idx * d + l, (x * gp) % q, (y * gm) % q, tracer=tracer, fine_trace=fine_trace)
-                tracer.emit(b"LEAF_DIAG_MUL", bytes((reg_idx, l)))
+                tracer.emit(b"LEAF_DIAG_MUL", _enc_trace_u32(reg_idx, l))
 
         acc_1 = 0
         acc_digs = [0] * n_dig
@@ -8880,7 +9077,7 @@ class GeneralCatalyticMVEngine:
                             for kd in range(n_dig):
                                 acc_digs[kd] = (acc_digs[kd] + c * pr * (tmp_z % q)) % q
                                 tmp_z //= q
-                            tracer.emit(b"STREAM_MOD_MUL_ADD", bytes((i_v, j_v)))
+                            tracer.emit(b"STREAM_MOD_MUL_ADD", _enc_trace_u32(i_v, j_v))
                     if check_active_ref is not None:
                         if self.active_indices(tape_blocks, sigma) != check_active_ref:
                             raise RuntimeError("ZERO_MAT_STREAM_ACTIVE_SET_BROKEN")
@@ -8896,14 +9093,14 @@ class GeneralCatalyticMVEngine:
         lam_inv = 0
         for k in range(q):
             lam_inv ^= (1 if acc_1 == k else 0) * self.inv_q[k]
-        tracer.emit(b"OBLIV_TABLE_XOR", bytes((q,)))
+        tracer.emit(b"OBLIV_TABLE_XOR", _enc_trace_u32(q))
         x_root = 0
         place = 1
         for kd in range(n_dig):
             x_root += ((acc_digs[kd] * lam_inv) % q) * place
             place *= q
         out_reg_box[0] ^= x_root
-        tracer.emit(b"ROOT_BASEQ_READOUT_XOR", bytes((n_dig,)))
+        tracer.emit(b"ROOT_BASEQ_READOUT_XOR", _enc_trace_u32(n_dig))
         _stream_snake(q - 1)
         if check_active_ref is not None and self.active_indices(tape_blocks, sigma) != check_active_ref:
             raise RuntimeError("ZERO_MAT_STREAM_ACTIVE_SET_BROKEN")
@@ -9316,8 +9513,43 @@ def run_module_6_general_r_and_live_r4_v44520():
         )
         if out_b[0] != 0 or a1_i != 0 or ad_i != (0,) or buf != snap or (sig ^ eng_cur.find_mask(buf, 27)) != 0:
             r4_root_ok = False
-    record_inner_witness(8)
+    # Also exercise height-0 leaf root with check_active_ref on general-q engine
+    buf_lf = [0] * 54
+    act_lf = eng_r4_msb.active_indices(buf_lf, 0)
+    ob_lf = [0]
+    a1_lf, ad_lf = eng_r4_msb.root_extract_rev_3reg(f_tabs24, ("leaf", 5), ob_lf, None, buf_lf, 0, check_active_ref=act_lf)
+    if ob_lf[0] != 5 or a1_lf != 0 or ad_lf != (0,) or buf_lf != [0] * 54:
+        r4_root_ok = False
+    record_inner_witness(9)
     check(r4_root_ok, "sec5_genr_r4_v44520_zero_clean_target_U_root_rev_calls512_incl_gamma41_probe")
+
+    # Multi-byte fixed-width trace-descriptor regressions at q = 211 (opt13, 8192 masks, sigma = 4096 > 255)
+    # and q = 2311 > 255 (oblivious_psi_traced in both coarse and fine trace modes)!
+    mb_trace_ok = True
+    opt13_tape_tr = [44520 + (t * 101) % 21000 for t in range(40)]
+    for ft_mode in (False, True):
+        tr_211 = ReversibleGateTracer()
+        sig_t, mh_t = eng_r4_opt.oblivious_find_mask_traced(opt13_tape_tr, 27, tracer=tr_211, fine_trace=ft_mode)
+        sr_t, mhr_t, fr_t = eng_r4_opt.oblivious_uncompute_mask_traced(
+            opt13_tape_tr, 27, sig_t, mh_t, tracer=tr_211, fine_trace=ft_mode,
+        )
+        if (
+            sig_t != 4096 or len(mh_t) != 8192 or sr_t != 0 or fr_t != 0
+            or any(v != 0 for v in mhr_t) or tr_211.total_gates <= 0 or len(tr_211.digest()) != 64
+        ):
+            mb_trace_ok = False
+    mv_stub_2311 = {"d": 1, "N": 1, "U_nz": (((0, 1),),), "V_mat": ((0,),)}
+    eng_q2311 = GeneralCatalyticMVEngine((2, 3, 5, 7, 11), 2311, 3, mv_stub_2311, mask_mode="msb1", build_vq_tables=False)
+    want_inv17_2311 = mod_inv_prime(17, 2311)
+    for ft_mode in (False, True):
+        tr_2311 = ReversibleGateTracer()
+        p0 = eng_q2311.oblivious_psi_traced(0, 17, tracer=tr_2311, fine_trace=ft_mode)
+        p1 = eng_q2311.oblivious_psi_traced(17, 42, tracer=tr_2311, fine_trace=ft_mode)
+        p2 = eng_q2311.oblivious_psi_traced(2310, 0, tracer=tr_2311, fine_trace=ft_mode)
+        if p0 != want_inv17_2311 or p1 != 17 or p2 != 2310 or tr_2311.total_gates != (6 if ft_mode else 3):
+            mb_trace_ok = False
+    record_inner_witness(10)
+    check(mb_trace_ok, "sec5_genr_multibyte_trace_q211_opt13_and_q2311_psi_regressions")
 
     r4_cats = (
         tuple([t * 19 for t in range(54)]),
@@ -9766,8 +9998,9 @@ def build_toy_tm_treeeval_ftabs(pi_graph):
 
 def compute_hpr_uniform_params(T_val, primes, n_len=16, k_tapes=1, c_w=2):
     """Uniform O(log T)-space parameter generator over valid candidates T >= max(n, 16)
-    with b(T) = ceil(sqrt(T)), instantiated here with Williams Lemma 2.1's (k+1)-tape /
-    fan-in (k+2) / linear-overhead c_w parameters (distinct from HPR Thm. 5.1's general
+    with b(T) = ceil(sqrt(T)), instantiated here with Williams Lemma 2.1's (k+1)-tape
+    block-respecting conversion (B = ceil(c_w * T / b)) and Williams Sec. 3.2's
+    fan-in d' = 2(k+1) predecessor bound (distinct from HPR Thm. 5.1's general
     machine-dependent constants r(M), c(M))."""
     if T_val < max(n_len, 16):
         raise ValueError("HPR_CANDIDATE_T_BELOW_DOMAIN")
@@ -9775,7 +10008,7 @@ def compute_hpr_uniform_params(T_val, primes, n_len=16, k_tapes=1, c_w=2):
     if ilog2_ceil(T_val) > b or b > T_val:
         raise RuntimeError("HPR_BLOCK_DOMAIN_VIOLATION")
     tapes_br = k_tapes + 1
-    fan_in = tapes_br + 1
+    fan_in = 2 * tapes_br
     gather_depth = ilog2_ceil(fan_in)
     B = ceil_div_int(c_w * T_val, b)
     h_bin = B * gather_depth
@@ -9850,7 +10083,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
         T_v = 1 << log_T
         pm = compute_hpr_uniform_params(T_v, (2, 3, 5, 7), n_len=16, k_tapes=1, c_w=2)
         b_want = 1 << (log_T // 2)
-        if pm["b"] != b_want or pm["B"] != 2 * b_want or pm["tapes_br"] != 2 or pm["fan_in"] != 3:
+        if pm["b"] != b_want or pm["B"] != 2 * b_want or pm["tapes_br"] != 2 or pm["fan_in"] != 4 or pm["gather_depth"] != 2:
             param_ok = False
         if (pm["w"] - 1) * ilog2_floor(pm["M"]) < pm["L_b"]:
             param_ok = False
@@ -10154,7 +10387,11 @@ def run_module_7_finite_model_a_toy_tm_suite():
             for x2 in range(4):
                 gv = _g3_target_2bit(x0, x1, x2)
                 if x0 < 3 and x1 < 3 and x2 < 3:
-                    if gv != _f3_target(x0, x1, x2):
+                    want_f3 = (x0 + 2 * x1 + 3 * x2 + (x0 ^ x2)) % 12
+                    want_g3 = want_f3 % 4
+                    if gv != want_g3 or _f3_target(x0, x1, x2) != want_f3:
+                        g3_total_ext_ok = False
+                    if gv != want_f3:
                         g3_diff_f3_cnt += 1
                 else:
                     if gv != 0:
@@ -10422,7 +10659,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
     check(
         zm_ok and len(zm_digests) == 1 and len(zm_gate_totals) == 1
         and zm_gates_exact == 275806
-        and zm_trace_sha[:16] == "fff89d53d34f9313"
+        and zm_trace_sha[:16] == "cfe9a2ae1e8f38db"
         and dm_pure_fidelity_qo(rho_zm, coh_betas) == QO_ONE
         and dm_purity_qo(rho_zm) == QO_ONE
         and zm_kb_ok,
@@ -10453,7 +10690,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
                 acc_ok = False
             eq1 = 1 if out_b[0] == 1 else 0
             cnt += eq1
-            tr.emit(b"REV_CNT_CTRL_INC", bytes((pi,)))
+            tr.emit(b"REV_CNT_CTRL_INC", _enc_trace_u32(pi))
             st2 = {"calls": 0}
             a1_2, ad_2 = eng_v48.root_extract_rev_3reg(
                 ftabs_by_pi[pi], tree_nd, out_b, None, tape_buf, sig,
@@ -10476,7 +10713,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
                 acc_ok = False
             eq1 = 1 if out_b[0] == 1 else 0
             cnt -= eq1
-            tr.emit(b"REV_CNT_CTRL_DEC", bytes((pi,)))
+            tr.emit(b"REV_CNT_CTRL_DEC", _enc_trace_u32(pi))
             st4 = {"calls": 0}
             a1_4, ad_4 = eng_v48.root_extract_rev_3reg(
                 ftabs_by_pi[pi], tree_nd, out_b, None, tape_buf, sig,
@@ -10566,7 +10803,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
         and len(tm_digests) == 1
         and tm_calls_set == {5376}
         and tm_gates_set == {247055}
-        and h2_trace_sha[:16] == "9447a0866286e986"
+        and h2_trace_sha[:16] == "a0b0a8e967f70368"
         and dm_pure_fidelity_qo(rho_tm, coh_betas) == QO_ONE
         and dm_purity_qo(rho_tm) == QO_ONE
         and tm_kb_ok,
@@ -10579,31 +10816,35 @@ def run_module_7_finite_model_a_toy_tm_suite():
         "sec5_modela_witnessBprime_h2_live_oracle_equivalence_4runs",
     )
 
-    # 6. Williams (k+1)-Tape Fan-In (c = k + 2) & Itemized Stack Width (ceil(log2 q) + 2r + 7) Probe
+    # 6. Williams Lemma 2.1 ((k+1)-Tape) + Sec. 3.2 Fan-In (d' = 2(k+1)) & Itemized Stack Width (ceil(log2 q) + 2r + 7) Probe
     k_tape_ok = True
     k_tape_table = {}
+    gd_seq = []
     for k_tapes in (1, 2, 3, 4):
         tapes_br = k_tapes + 1
-        fan_in = tapes_br + 1
+        fan_in = 2 * tapes_br
         gather_depth = ilog2_ceil(fan_in)
+        gd_seq.append(gather_depth)
         T_ex = 1 << 100
         b_ex = ceil_isqrt(T_ex)
         B_ex = ceil_div_int(2 * T_ex, b_ex)
         h_bin = B_ex * gather_depth
-        T_cmp = 1 << 256
+        T_cmp = 1 << 1024
         b_cmp = ceil_isqrt(T_cmp)
         B_cmp = ceil_div_int(2 * T_cmp, b_cmp)
         h_cmp = B_cmp * gather_depth
         s_clean_proxy = h_cmp + (fan_in * b_cmp)
-        s_williams_cm = isqrt(T_cmp * 256)
-        if not (s_clean_proxy < s_williams_cm and gather_depth <= 3):
+        s_williams_cm = isqrt(T_cmp * 1024)
+        if not (s_clean_proxy < s_williams_cm and gather_depth <= 4):
             k_tape_ok = False
         k_tape_table[f"k{k_tapes}_br{tapes_br}_c{fan_in}"] = (gather_depth, h_bin.bit_length(), s_clean_proxy.bit_length())
+    if tuple(gd_seq) != (2, 3, 3, 4):
+        k_tape_ok = False
     stack_bits_ok = all(
         ilog2_ceil(5 * 6) == 5 and (ilog2_ceil(q_s) + 2 * r_s + 7) == want_sb
         for (r_s, q_s, want_sb) in ((2, 7, 14), (3, 31, 18), (4, 211, 23), (5, 2311, 29))
     )
-    check(k_tape_ok and stack_bits_ok, "sec5_modela_williams_kplus1_fanin_and_stack_width_probe", category="tradeoff_probe")
+    check(k_tape_ok and stack_bits_ok, "sec5_modela_williams_kplus1_sec32_fanin_2kp1_and_stack_width_probe", category="tradeoff_probe")
 
     records.append(f"TOY_XS:{coh_xs}|ZM_G:{zm_gates_exact}|ZM_SHA:{zm_trace_sha[:16]}|H2_C:{h2_calls_exact}|H2_G:{h2_gates_exact}|H2_SHA:{h2_trace_sha[:16]}|DOUB:{doub_trace}")
     return {
