@@ -2647,12 +2647,16 @@ def run_module_1_catalyst_rigidity():
         "sec2_thm2_all_dc_exact_closure_O21_O28_workflag_dilation_dc5_and_fixed_dw_1_ge_dc",
     )
 
-    # Complete exact all-d_C >= 2 trace-distance rigidity closure C*_D(d_C) (Theorem 2(3)):
-    # - d_C = 2: C*_D(2) = sqrt(7/3) via 4-Kraus measure-and-flip channel (11/24, 13/24, 7/8, 1/8)
+    # Complete exact all-d_C >= 2 trace-distance rigidity closure C*_D(d_C) (Theorem 2(3), (5)):
+    # - d_C = 2: C*_D(2) = sqrt(7/3) via measure-and-flip channel (11/24, 13/24, 7/8, 1/8) + affine Kraus-rank
+    #   compression at a = 256/179 (Kraus rank 3 -> C*_D(2, 3) = sqrt(7/3); 0 < a <= 1 -> small-error d_W = 4)
     #   and two-parameter variational bound at p = 3/4, u = (1 + sqrt(3/7))/2.
-    # - d_C = 3, 4 (n = 2, 3): exact integer quartic Q_n(s) = n^2 (n s - 1)^2 (n s^2 + 1) - (n+1)(2n+1)^2 s^2 = 0
-    #   certified by 150-step exact Fraction bisection + exact integer-sqrt rational interval bounds to < 2^{-100}.
-    # - d_C >= 5 (n >= 4): Q_n(1) > 0 confirms crossover vanishes and C*_D(d_C) = 4(1 - 1/d_C)^2.
+    # - d_C = 3, 4 (n = 2, 3): exact algebraic values obtained from the unique roots s_n in (1, 2) of the
+    #   auxiliary integer quartics Q_n(s) = n^2 (n s - 1)^2 (n s^2 + 1) - (n+1)(2n+1)^2 s^2 = 0, certified by
+    #   150-step exact Fraction bisection + direct < 2^{-100} interval-width checks + affine Kraus-rank
+    #   compression at a = 2 - t (Kraus rank d_C -> C*_D(3, 3) = C*_D(3), C*_D(4, 4) = C*_D(4); a -> 0^+ -> d_W = d_C + 1).
+    # - d_C >= 5 (n >= 4): Q_n(1) > 0 confirms crossover vanishes and C*_D(d_C) = 4(1 - 1/d_C)^2 (with d_W >= 2
+    #   suffice for both finite-error and small-error attainment, and d_W = 1 attaining 4(1 - 1/d_C)^2 at D_max = 1).
     def _rat_sqrt_bounds(fr_pos, bits=120):
         """Rigorous rational interval [lo, hi] obeying lo^2 <= fr_pos < hi^2 with hi - lo = 2^{-bits}."""
         if fr_pos <= F0:
@@ -2666,6 +2670,7 @@ def run_module_1_catalyst_rigidity():
         return lo_r, hi_r
 
     cd_all_ok = True
+    cd_inner_evals = 0
     # (a) d_C = 2: exact measure-and-flip Kraus channel attaining C*_D(2) = sqrt(7/3)
     w00_2 = Fraction(11, 24)
     w10_2 = Fraction(13, 24)
@@ -2682,6 +2687,38 @@ def run_module_1_catalyst_rigidity():
         and fdiv(G00_2 * G00_2, Fraction(21, 64)) == Fraction(7, 3)
     ):
         cd_all_ok = False
+    # Exact affine Kraus-rank compression for d_C = 2:
+    # E_a = (1 - a) Id + a E has diagonal-sector Gram matrix B_a with det(B_a) = a(256 - 179a)/192.
+    # At a = 256/179: B_a has positive diagonals (121/537, 147/179) and rank 1 (det = 0), yielding
+    # Kraus rank 3 (K_0 = (11 P_0 - 21 P_1)/sqrt(537), K_1 = sqrt(416/537)|1><0|, K_2 = sqrt(96/537)|0><1|),
+    # certifying C*_D(2, 3) = sqrt(7/3); and 0 < a <= 1 gives B_a > 0 (Kraus rank 4, small-error d_W = 4).
+    a_opt2 = Fraction(256, 179)
+    for a_d2 in (Fraction(1, 100), FHALF, F1, a_opt2):
+        b00_a = F1 - w10_2 * a_d2
+        b11_a = F1 - w01_2 * a_d2
+        b01_a = F1 - a_d2
+        det_ba = b00_a * b11_a - b01_a * b01_a
+        det_form = fdiv(a_d2 * (Fraction(256, 1) - Fraction(179, 1) * a_d2), Fraction(192, 1))
+        if not (
+            b00_a > F0 and b11_a > F0 and det_ba == det_form
+            and b00_a + w10_2 * a_d2 == F1 and b11_a + w01_2 * a_d2 == F1
+        ):
+            cd_all_ok = False
+        if a_d2 == a_opt2:
+            if not (
+                b00_a == Fraction(121, 537)
+                and b11_a == Fraction(147, 179)
+                and b01_a == Fraction(-77, 179)
+                and det_ba == F0
+                and Fraction(256 + 416, 537) == a_opt2 * G00_2
+                and Fraction(256 + 96, 537) == a_opt2 * G11_2
+                and a_opt2 * a_opt2 * Fraction(21, 64) < F1
+            ):
+                cd_all_ok = False
+        else:
+            if not (det_ba > F0):
+                cd_all_ok = False
+        cd_inner_evals += 1
     # Exact upper-bound coefficient matching at p = 3/4, (2u - 1)^2 = 3/7
     p_d2 = Fraction(3, 4)
     two_u_m1_sq = Fraction(3, 7)
@@ -2706,9 +2743,13 @@ def run_module_1_catalyst_rigidity():
         d2_can = Fraction(21, 64) - fdiv(Fraction(5, 1), Fraction(9, 1)) * (p_s - p_d2) * (p_s - p_d2)
         if d2_val != d2_can or d2_val > Fraction(21, 64) or ((p_s == p_d2) != (d2_val == Fraction(21, 64))):
             cd_all_ok = False
+        cd_inner_evals += 1
 
-    # (b) d_C = 3, 4 (n = 2, 3): 150-step exact Fraction bisection on Q_n(s) = 0 + attainment certification
+    # (b) d_C = 3, 4 (n = 2, 3): 150-step exact Fraction bisection on auxiliary quartic Q_n(s) = 0,
+    #     direct < 2^{-100} derived C*_D(d_C) interval-width enforcement, sampled maximum regression,
+    #     and exact affine Kraus-rank compression (a = 2 - t -> Kraus rank d_C; a -> 0^+ -> Kraus rank d_C + 1).
     ten12 = int_pow(10, 12)
+    eps_2m100 = Fraction(1, 1 << 100)
     for n_cd, want_lo_num, want_hi_num, want_eta_ub, want_q_coeffs in (
         (2, 1910175966058, 1910175966059, Fraction(121, 63), (32, -32, -51, -16, 4)),
         (3, 2255742216751, 2255742216752, Fraction(361, 160), (243, -162, -88, -54, 9)),
@@ -2737,7 +2778,11 @@ def run_module_1_catalyst_rigidity():
                 s_lo = s_mid
             else:
                 s_hi = s_mid
-        if not (s_hi - s_lo == Fraction(1, 1 << 150) and F1 < s_lo < s_hi < Fraction(2, 1)):
+        if not (
+            s_hi - s_lo == Fraction(1, 1 << 150)
+            and F1 < s_lo < s_hi < Fraction(2, 1)
+            and _eval_qn(s_lo) < F0 <= _eval_qn(s_hi)
+        ):
             cd_all_ok = False
         P_lo = fdiv(fn * s_lo * s_lo + F1, fnp1 * s_lo)
         P_hi = fdiv(fn * s_hi * s_hi + F1, fnp1 * s_hi)
@@ -2767,9 +2812,12 @@ def run_module_1_catalyst_rigidity():
         cd_hi = fdiv(A_cd * (F1 + P_hi) * (F1 + s_hi), rt_lo)
         want_lo_f = Fraction(want_lo_num, ten12)
         want_hi_f = Fraction(want_hi_num, ten12)
-        if not (Fraction(4, 1) * A_cd < want_lo_f < cd_lo < cd_hi < want_hi_f < want_eta_ub):
+        if not (
+            Fraction(4, 1) * A_cd < want_lo_f < cd_lo < cd_hi < want_hi_f < want_eta_ub
+            and F0 < cd_hi - cd_lo < eps_2m100
+        ):
             cd_all_ok = False
-        # Midpoint attainment & strict concavity check on D(r)
+        # Midpoint attainment & 7-point sampled maximum regression on D(r) (strict concavity proved analytically)
         s_m = fdiv(s_lo + s_hi, Fraction(2, 1))
         P_m = fdiv(fn * s_m * s_m + F1, fnp1 * s_m)
         rt_m_lo, rt_m_hi = _rat_sqrt_bounds(s_m * P_m, bits=120)
@@ -2791,7 +2839,8 @@ def run_module_1_catalyst_rigidity():
         ratio_m_lo = fdiv(G00_m, Dm_hi)
         ratio_m_hi = fdiv(G00_m, Dm_lo)
         if not (
-            cd_lo - Fraction(1, 1 << 100) < ratio_m_lo <= ratio_m_hi < cd_hi + Fraction(1, 1 << 100)
+            ratio_m_lo <= ratio_m_hi
+            and (max(ratio_m_hi, cd_hi) - min(ratio_m_lo, cd_lo)) < eps_2m100
         ):
             cd_all_ok = False
         for r_tst in (
@@ -2800,17 +2849,45 @@ def run_module_1_catalyst_rigidity():
             _, Dr_hi = _D_bounds(r_tst)
             if not (Dr_hi < Dm_lo):
                 cd_all_ok = False
+            cd_inner_evals += 1
+        # Affine Kraus-rank compression for d_C = 3, 4:
+        # B_0 = Q + (1-a)P, B_1 = sqrt(a(2-t-a))P, B_{j+1} = sqrt(a t / n)|e_j><e_0| (1 <= j <= n).
+        # At a = 2 - t (> 1): B_1 = 0 -> Kraus rank d_C (C*_D(3, 3) = C*_D(3), C*_D(4, 4) = C*_D(4));
+        # for 0 < a < 2 - t (incl. a -> 0^+): Kraus rank d_C + 1 (small-error d_W = 4 at d_C=3, d_W = 5 at d_C=4).
+        a_max_m = Fraction(2, 1) - t_m
+        if not (Fraction(2, 1) - t_hi > F1 and a_max_m * Dm_hi < F1):
+            cd_all_ok = False
+        for a_aff in (Fraction(1, 100), FHALF, F1, a_max_m):
+            b0_p_sq = (F1 - a_aff) * (F1 - a_aff)
+            b1_p_sq = a_aff * (Fraction(2, 1) - t_m - a_aff)
+            leak_p = a_aff * t_m
+            if not (
+                b1_p_sq >= F0
+                and ((a_aff == a_max_m) == (b1_p_sq == F0))
+                and (b0_p_sq + b1_p_sq + leak_p == F1)
+                and (b0_p_sq + b1_p_sq == F1 - leak_p)
+            ):
+                cd_all_ok = False
+            cd_inner_evals += 1
 
-    # (c) d_C >= 5 (n >= 4): Q_n(1) > 0 confirms crossover vanishes and C*_D(d_C) = 4(1 - 1/d_C)^2
+    # (c) d_C >= 5 (n >= 4): Q_n(1) > 0 confirms crossover vanishes and C*_D(d_C) = 4(1 - 1/d_C)^2;
+    #     plus d_W = 1 single-exceptional-phase check (attains 4(1 - 1/d_C)^2 at D_max = 1 for all d_C >= 2).
     for n_ge5 in (4, 5, 6, 7):
         q_at_1 = (n_ge5 * n_ge5) * (n_ge5 - 1) * (n_ge5 - 1) * (n_ge5 + 1) - (n_ge5 + 1) * (2 * n_ge5 + 1) * (2 * n_ge5 + 1)
         if q_at_1 <= 0:
             cd_all_ok = False
+        cd_inner_evals += 1
+    for dc_w1 in (2, 3, 4, 5, 8):
+        lam_bar_w1 = Fraction(dc_w1 - 2, dc_w1)
+        dev_w1_sq = (-F1 - lam_bar_w1) * (-F1 - lam_bar_w1)
+        if dev_w1_sq != Fraction(4 * (dc_w1 - 1) * (dc_w1 - 1), dc_w1 * dc_w1):
+            cd_all_ok = False
+        cd_inner_evals += 1
 
-    record_inner_witness(len(d2_pops) + 2 * 7 + 4)
+    record_inner_witness(cd_inner_evals)
     check(
         cd_all_ok,
-        "sec2_thm2_all_dc_exact_trace_distance_closure_d2_sqrt7_3_and_d3_d4_bisection",
+        "sec2_thm2_all_dc_exact_trace_distance_closure_d2_sqrt7_3_d3_d4_bisection_and_affine_kraus_rank",
     )
 
     U_89 = _build_u_ent_2q(Fraction(-39, 89), Fraction(80, 89))
@@ -5605,8 +5682,16 @@ def grolmusz_m6_dim_and_N(n, a, b):
 
 
 def _min_n_for_binom_ge(k, target_N):
-    """Exact least integer n >= 2*k (or >= k) with C(n, k) >= target_N via binary search."""
-    if target_N <= 1:
+    """Exact least integer n >= k with C(n, k) >= target_N via binary search (validates k >= 0, target_N >= 1)."""
+    if k < 0:
+        raise ValueError("BINOM_K_NEGATIVE")
+    if target_N < 1:
+        raise ValueError("BINOM_TARGET_LT_1")
+    if k == 0:
+        if target_N == 1:
+            return 0
+        raise ValueError("BINOM_K0_TARGET_GT_1")
+    if target_N == 1:
         return k
     lo = k
     hi = max(2 * k, 2)
@@ -5623,22 +5708,24 @@ def _min_n_for_binom_ge(k, target_N):
 
 
 def prove_exact_m6_global_min_dim_for_N(target_N):
-    """Exact global minimum dimension d_6* = min_{(a',b',n'): N_6(a',b',n') >= target_N} d_6(a',b',n')
+    """Exact global minimum dimension d_6* = min_{(a',b',n'): n' >= w', N_6(a',b',n') >= target_N} d_6(a',b',n')
     with proven tail stopping bound!
     Since N_6 = C(n', w'-1) <= 2^{n'}, any valid n' satisfies n' >= n_min = ilog2_ceil(target_N).
     Also D = max(2^{a'}-1, 3^{b'}-1) satisfies d_6 >= C(n_min, D).
     Once C(n_min, D) >= best_d (with D <= n_min // 2), every larger D (up to n_min // 2) has
     C(n_min, D) >= best_d; and if D > n_min // 2 then w'-1 >= 2*D > n_min so n' >= w' >= 2*D + 1
     implies C(n', D) >= C(2*D + 1, D) which is strictly increasing in D and already >= best_d."""
+    if target_N < 1:
+        raise ValueError("CROSSOVER_TARGET_LT_1")
     n_lb = ilog2_ceil(target_N)
     best_d = None
     best_params = None
 
-    # First find a sharp upper bound from small balanced (a', b') with w'-1 <= 2000
+    # First find a sharp upper bound from small balanced (a', b') with admissible n' >= w' = w_m1 + 1
     for a_e in range(1, 6):
         for b_e in range(1, 4):
             w_m1 = (1 << a_e) * int_pow(3, b_e) - 1
-            n_req = _min_n_for_binom_ge(w_m1, target_N)
+            n_req = max(w_m1 + 1, _min_n_for_binom_ge(w_m1, target_N))
             _, d_cur = grolmusz_m6_dim_and_N(n_req, a_e, b_e)
             if best_d is None or d_cur < best_d:
                 best_d = d_cur
@@ -5672,7 +5759,7 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
                 continue
             checked_pairs += 1
             w_m1 = (1 << a_e) * int_pow(3, b_e) - 1
-            n_req = _min_n_for_binom_ge(w_m1, target_N)
+            n_req = max(w_m1 + 1, _min_n_for_binom_ge(w_m1, target_N))
             _, d_cur = grolmusz_m6_dim_and_N(n_req, a_e, b_e)
             pair_rows.append((a_e, b_e, d_deg, w_m1, n_req, d_cur, d_cur.bit_length()))
             if exh_best_d is None or d_cur < exh_best_d:
@@ -8098,9 +8185,13 @@ def grolmusz_general_dim_and_N(n, primes, exps):
 
 def prove_exact_specified_grolmusz_global_min(target_N, primes):
     """Exact global minimum dimension over the specified positive-exponent binomial Grolmusz family
-    for distinct primes (p_1, ..., p_r) with a_j >= 1 and N(n', a) = C(n', prod p_j^{a_j} - 1) >= target_N,
-    with rigorous two-branch tail certification and independent tie counting."""
+    for distinct primes (p_1, ..., p_r) (r >= 2) with a_j >= 1, admissible n' >= w' = prod p_j^{a_j},
+    and N(n', a) = C(n', w' - 1) >= target_N, with rigorous two-branch tail certification and tie counting."""
     r = len(primes)
+    if r < 2:
+        raise ValueError("CROSSOVER_PRIMES_LT_2")
+    if target_N < 1:
+        raise ValueError("CROSSOVER_TARGET_LT_1")
     n_lb = ilog2_ceil(target_N)
     best_d = None
     best_params = None
@@ -8110,7 +8201,7 @@ def prove_exact_specified_grolmusz_global_min(target_N, primes):
         if idx == r:
             if cur_w - 1 > n_lb:
                 return
-            nr = _min_n_for_binom_ge(cur_w - 1, target_N)
+            nr = max(cur_w, _min_n_for_binom_ge(cur_w - 1, target_N))
             _, dc, _ = grolmusz_general_dim_and_N(nr, primes, cur_exps)
             if best_d is None or dc < best_d:
                 best_d = dc
@@ -8131,7 +8222,7 @@ def prove_exact_specified_grolmusz_global_min(target_N, primes):
         w0 = 1
         for p in primes:
             w0 *= p
-        nr0 = _min_n_for_binom_ge(w0 - 1, target_N)
+        nr0 = max(w0, _min_n_for_binom_ge(w0 - 1, target_N))
         _, best_d, _ = grolmusz_general_dim_and_N(nr0, primes, base_exps)
         best_params = base_exps + (nr0,)
 
@@ -8157,7 +8248,7 @@ def prove_exact_specified_grolmusz_global_min(target_N, primes):
             if cur_dmax >= d_stop:
                 return
             checked += 1
-            nr = _min_n_for_binom_ge(cur_w - 1, target_N)
+            nr = max(cur_w, _min_n_for_binom_ge(cur_w - 1, target_N))
             _, dc, _ = grolmusz_general_dim_and_N(nr, primes, cur_exps)
             if ex_best_d is None or dc < ex_best_d:
                 ex_best_d = dc
@@ -9055,6 +9146,8 @@ class GeneralCatalyticMVEngine:
                 x, y = self.oblivious_read_virtual_traced(tape_blocks, sigma, reg_idx * d + l, tracer=tracer, fine_trace=fine_trace)
                 self.oblivious_write_virtual_traced(tape_blocks, sigma, reg_idx * d + l, (x * gp) % q, (y * gm) % q, tracer=tracer, fine_trace=fine_trace)
                 tracer.emit(b"LEAF_DIAG_MUL", _enc_trace_u32(reg_idx, l))
+            if check_active_ref is not None and self.active_indices(tape_blocks, sigma) != check_active_ref:
+                raise RuntimeError("ZERO_MAT_STREAM_ACTIVE_SET_BROKEN")
 
         acc_1 = 0
         acc_digs = [0] * n_dig
@@ -9650,7 +9743,33 @@ def run_module_6_general_r_and_live_r4_v44520():
         "sec5_genr_negctrls_r4_v44520_omitted_c15_nonS210_root_zero_denom_and_child_residual",
     )
 
-    # 4. 4-Prime Global Integer Crossover at (3, 2, 1, 1), n = 5040 + Colex Streaming + Balanced Cascade
+    # 4. 4-Prime Global Integer Crossover at (3, 2, 1, 1), n = 5040 + Admissibility/Domain Guards + Colex Streaming
+    # Boundary & domain-guard regressions on crossover optimizers (n' >= w', k == 0, r >= 2)
+    xover_dom_ok = True
+    d1_m6, p1_m6, _, _, _, _, _, _ = prove_exact_m6_global_min_dim_for_N(1)
+    d1_gen, p1_gen, _, _, _, _, _ = prove_exact_specified_grolmusz_global_min(1, (2, 3))
+    if not (d1_m6 == 22 and p1_m6 == (1, 1, 6) and d1_gen == 22 and p1_gen == (1, 1, 6)):
+        xover_dom_ok = False
+    for bad_call in (
+        lambda: _min_n_for_binom_ge(0, 2),
+        lambda: _min_n_for_binom_ge(-1, 1),
+        lambda: _min_n_for_binom_ge(1, 0),
+        lambda: prove_exact_m6_global_min_dim_for_N(0),
+        lambda: prove_exact_specified_grolmusz_global_min(10, (2,)),
+        lambda: prove_exact_specified_grolmusz_global_min(0, (2, 3)),
+    ):
+        caught_ve = False
+        try:
+            bad_call()
+        except ValueError:
+            caught_ve = True
+        if not caught_ve:
+            xover_dom_ok = False
+    if _min_n_for_binom_ge(0, 1) != 0:
+        xover_dom_ok = False
+    record_inner_witness(9)
+    check(xover_dom_ok, "sec5_genr_crossover_helper_admissibility_n_ge_w_and_domain_guards")
+
     N_210, d_210, w_210 = grolmusz_general_dim_and_N(5040, (2, 3, 5, 7), (3, 2, 1, 1))
     bf15 = binom_int(d_210 + 15, 15)
     d30_opt, p30_opt, stop30, t30_1, t30_2, chk30, tie30 = prove_exact_specified_grolmusz_global_min(N_210, (2, 3, 5))
@@ -10198,6 +10317,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
     )
 
     bennett_bij_ok = True
+    bennett_evals = 0
     for blk_in in range(4):
         for st_in in (0, 1):
             for vin in (0, 1):
@@ -10214,9 +10334,10 @@ def run_module_7_finite_model_a_toy_tm_suite():
                     or hrem != ((0, 0, 0, 0), (0, 0, 0, 0))
                 ):
                     bennett_bij_ok = False
-    # Finding #6: Independent exhaustive 576/576 reference-oracle comparison across both tags,
+                bennett_evals += 1
+    # Exhaustive 576/576 independent reference-oracle comparison across both tags,
     # both graphs, and all (i, j) in [12]^2, separately counting valid (72) vs. malformed (504)
-    # entries, plus input-preserving XOR-oracle bijection verification!
+    # entries, plus input-preserving XOR-oracle bijection verification across all 16 targets!
     ref576_ok = True
     valid_cnt_576 = 0
     malform_cnt_576 = 0
@@ -10241,6 +10362,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
                         img_y.add(y1)
                         if (y1 ^ got_o) != y_tgt:
                             ref576_ok = False
+                        bennett_evals += 1
                     if len(img_y) != 16:
                         ref576_ok = False
     malform_traces = set()
@@ -10272,10 +10394,10 @@ def run_module_7_finite_model_a_toy_tm_suite():
                     delta_ckt_ok = False
     if len(xor_img) != 128:
         delta_ckt_ok = False
-    record_inner_witness(16 + 576 * 16)
+    record_inner_witness(bennett_evals)
     check(
         delta_ckt_ok and bennett_bij_ok and ref576_ok and malform_sync_ok
-        and valid_cnt_576 == 72 and malform_cnt_576 == 504,
+        and valid_cnt_576 == 72 and malform_cnt_576 == 504 and bennett_evals == 9232,
         "sec5_modela_finite_b2_bennett_xor_oracle_9216_and_independent_576_ref_exact",
     )
 
@@ -10341,6 +10463,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
         return (_f3_target(x0_b, x1_b, x2_b) >> bit_k) & 1
 
     l36_pad8_ok = True
+    l36_evals = 0
     max_f3_seen = 0
     for x0 in range(3):
         for x1 in range(3):
@@ -10353,6 +10476,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
                     max_f3_seen = want_8b
                 if out_8b != want_8b or (out_8b >> 4) != 0 or (r_nd >> 4) != 0:
                     l36_pad8_ok = False
+                l36_evals += 1
                 for bk in range(8):
                     if _hpr_l36_bit_query_gather(x0, x1, bk) != ((l_nd >> bk) & 1):
                         l36_pad8_ok = False
@@ -10360,21 +10484,25 @@ def run_module_7_finite_model_a_toy_tm_suite():
                         l36_pad8_ok = False
                     if _hpr_l36_bit_query_root(l_nd, r_nd, bk) != ((out_8b >> bk) & 1):
                         l36_pad8_ok = False
+                    l36_evals += 3
     dum_rej = False
     try:
         _hpr_l36_root_8b(_hpr_l36_gather_8b(1, 2), _hpr_l36_gather_8b(0, 1))
     except ValueError as exc_d:
         dum_rej = ("NONZERO_DUMMY_SLOT" in str(exc_d))
+    l36_evals += 1
     dum_bq_rej = False
     try:
         _hpr_l36_bit_query_root(_hpr_l36_gather_8b(1, 2), _hpr_l36_gather_8b(0, 1), 0)
     except ValueError as exc_db:
         dum_bq_rej = ("NONZERO_DUMMY_SLOT" in str(exc_db))
+    l36_evals += 1
     pad_rej = False
     try:
         _hpr_l36_gather_8b(16, 0)
     except ValueError as exc_p:
         pad_rej = ("NONZERO_INPUT_PADDING" in str(exc_p))
+    l36_evals += 1
     if not (max_f3_seen == 10 and dum_rej and dum_bq_rej and pad_rej):
         l36_pad8_ok = False
 
@@ -10396,6 +10524,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
                 else:
                     if gv != 0:
                         g3_total_ext_ok = False
+                l36_evals += 1
     mv6_16 = build_crt_sum_general_mv((2, 3), (4, 4), use_extra_row=False)
     mv6_16_ok = (mv6_16["N"] == 16 and mv6_16["d"] == 8 and mv6_16["is_binary_v"])
     for i16, u16 in enumerate(mv6_16["U_nz"]):
@@ -10404,6 +10533,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
             ip16 = sum(c16 * v16[l16] for l16, c16 in u16) % 6
             if (i16 == j16 and ip16 != 0) or (i16 != j16 and ip16 not in (1, 3, 4)):
                 mv6_16_ok = False
+            l36_evals += 1
     eng_v48_16 = GeneralCatalyticMVEngine((2, 3), 7, 3, mv6_16, mask_mode="optimal")
     f_g2b = tuple(
         tuple((i | (j << 2)) if (i < 4 and j < 4) else 0 for j in range(16))
@@ -10442,6 +10572,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
             or (ob4[0] >> 2) != 0 or a1_4 != 0 or ad_4 != (0, 0) or buf_l36_16 != snap_l36_16
         ):
             l36_pad4_live_ok = False
+        l36_evals += 1
 
     # (c) Tier 3: Retained compact N = 12 pruned radix-3 semantic analogue preserving f_3 live on V_48
     f_gather_r3 = tuple(
@@ -10459,6 +10590,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
             for x2 in range(3):
                 if f_eval3_r3[f_gather_r3[x0][x1]][x2] != _f3_target(x0, x1, x2):
                     l36_r3_ok = False
+                l36_evals += 1
     buf_l36 = [63] * 20
     snap_l36 = list(buf_l36)
     sig_l36 = eng_v48.find_mask(buf_l36, 15)
@@ -10470,9 +10602,10 @@ def run_module_7_finite_model_a_toy_tm_suite():
         a1_l, ad_l = eng_v48.root_extract_rev_3reg(ftabs_r3, nd_l36, ob, rsl_l36, buf_l36, sig_l36, check_active_ref=act_l36)
         if ob[0] != want_f3_pin or a1_l != 0 or ad_l != (0, 0) or buf_l36 != snap_l36:
             l36_r3_ok = False
-    record_inner_witness(27 + 27 * 24 + 3 + 64 + 256 + 3 + 27 + 3)
+        l36_evals += 1
+    record_inner_witness(l36_evals)
     check(
-        l36_pad8_ok and l36_pad4_live_ok and l36_r3_ok,
+        l36_pad8_ok and l36_pad4_live_ok and l36_r3_ok and l36_evals == 1031,
         "sec5_modela_hpr_lemma36_8bit_f3_4bit_g3_live_v48_and_radix3_f3_analogue",
     )
 
@@ -10502,7 +10635,8 @@ def run_module_7_finite_model_a_toy_tm_suite():
             calls_tot += st2["calls"]
             if out_b[0] != 0 or a1_2 != 0 or ad_2 != (0, 0):
                 acc_ok = False
-        ans = 1 if cnt > 0 else 0
+        fwd_cnt = cnt
+        ans = 1 if fwd_cnt > 0 else 0
         for pi in reversed(pi_list):
             out_b = [0]
             st3 = {"calls": 0}
@@ -10517,7 +10651,7 @@ def run_module_7_finite_model_a_toy_tm_suite():
             if out_b[0] != 0 or a1_4 != 0 or ad_4 != (0, 0):
                 acc_ok = False
         sig_rem = sig ^ eng_v48.find_mask(tape_buf, 15)
-        return ans, cnt, acc_ok, sig, sig_rem, calls_tot
+        return ans, cnt, fwd_cnt, acc_ok, sig, sig_rem, calls_tot
 
     adv_tapes_tm = (
         [0] * 20,
@@ -10533,10 +10667,10 @@ def run_module_7_finite_model_a_toy_tm_suite():
         for ti in range(4):
             buf = list(adv_tapes_tm[ti])
             snap = list(buf)
-            ans, cnt_r, acc_ok, sig_u, sig_r, c_tot = _run_compiled_toy_tm_fast(x, buf, pi_list=(0, 1))
+            ans, cnt_r, fwd_cnt_r, acc_ok, sig_u, sig_r, c_tot = _run_compiled_toy_tm_fast(x, buf, pi_list=(0, 1))
             masks_seen_tm.add(sig_u)
             calls_seen_tm.add(c_tot)
-            if ans != want_acc or cnt_r != 0 or (not acc_ok) or sig_r != 0 or buf != snap:
+            if ans != want_acc or fwd_cnt_r != want_acc or cnt_r != 0 or (not acc_ok) or sig_r != 0 or buf != snap:
                 all64_ok = False
     record_inner_witness(64)
     check(
@@ -10547,16 +10681,17 @@ def run_module_7_finite_model_a_toy_tm_suite():
     acc_pi1_x = next(x for x in range(16) if direct_table[x] == (1, 1))
     buf_m2 = list(adv_tapes_tm[1])
     snap_m2 = list(buf_m2)
-    ans_m2, cnt_m2, acc_m2, _, sig_m2, _ = _run_compiled_toy_tm_fast(acc_pi1_x, buf_m2, pi_list=(0, 1, 1))
+    ans_m2, cnt_m2, fwd_cnt_m2, acc_m2, _, sig_m2, calls_m2 = _run_compiled_toy_tm_fast(acc_pi1_x, buf_m2, pi_list=(0, 1, 1))
     check(
-        ans_m2 == 1 and cnt_m2 == 0 and acc_m2 and sig_m2 == 0 and buf_m2 == snap_m2,
+        ans_m2 == 1 and fwd_cnt_m2 == 2 and (fwd_cnt_m2 & 1) == 0
+        and calls_m2 == 8064 and cnt_m2 == 0 and acc_m2 and sig_m2 == 0 and buf_m2 == snap_m2,
         "sec5_modela_compiled_toy_tm_multiplicity2_reversible_counter_exact",
     )
 
     buf_nc_tm = list(adv_tapes_tm[0])
-    ans_nc_tm, cnt_nc_tm, _, _, _, _ = _run_compiled_toy_tm_fast(acc_pi1_x, buf_nc_tm, pi_list=(0,))
+    ans_nc_tm, cnt_nc_tm, fwd_nc_tm, _, _, _, _ = _run_compiled_toy_tm_fast(acc_pi1_x, buf_nc_tm, pi_list=(0,))
     check(
-        ans_nc_tm == 0 and direct_table[acc_pi1_x] == (1, 1) and cnt_nc_tm == 0,
+        ans_nc_tm == 0 and fwd_nc_tm == 0 and direct_table[acc_pi1_x] == (1, 1) and cnt_nc_tm == 0,
         "sec5_modela_negctrl_missing_graph_pi1_fails_accepting_input",
     )
 
@@ -11554,9 +11689,9 @@ def _run_sec6_read_once_and_quantum_subsuite():
         record_inner_witness(dim)
         amp_table[f"k{k}"] = {"l1_sq": dim, "mid_tv": 0, "final_tv": 1}
 
-    check(q_sep_ok, "sec6_thm16_read_once_hadamard_l1_linf_and_zero_mid_tv_flip_all_k1_to_8")
+    check(q_sep_ok, "sec6_thm16_product_hadamard_l1_linf_and_zero_mid_tv_flip_all_k1_to_8")
 
-    layer_ok = True
+    width_ok = True
     for h in (1, 2, 3, 4):
         dim = 1 << h
         sv_s = _apply_hadamard_all_qo([QO_ONE] + [QO_ZERO] * (dim - 1), h)
@@ -11565,8 +11700,8 @@ def _run_sec6_read_once_and_quantum_subsuite():
             l1_s = qo_add(l1_s, qo_real_abs(a))
         l1_p = sum(abs(x) for x in [Fraction(1, dim)] * dim)
         if qo_mul(l1_s, l1_s) != (Fraction(dim, 1), F0, F0, F0) or l1_p != F1:
-            layer_ok = False
-    check(layer_ok, "sec6_thm16_multilayer_read_once_signed_l1sq_2powh_vs_stochastic_1")
+            width_ok = False
+    check(width_ok, "sec6_thm16_product_hadamard_width_sweep_h1_to_4_l1sq_2powh_vs_stochastic_1")
 
     records.append(
         f"RO_H2_EXACT|RO_ERR:{ro_err_table}|NISAN_G3_T3280_ERR:{nisan_err}|TV:{nisan_tv}|SEC6_THM16_K1_8:{amp_table}"
