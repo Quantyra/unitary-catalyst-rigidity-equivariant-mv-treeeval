@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """Exact Zero-Float Pure-Stdlib Verifier for:
 Quantitative Unitary Catalyst Rigidity and Arbitrary-Binary-Tape Equivariant
-Matching-Vector Catalytic Tree Evaluation (v1.0.0, December 21, 2026).
+Matching-Vector Catalytic Tree Evaluation (v2.0.0, December 22, 2026).
 
 Author: Daniel Fredriksen (Quantyra Inc., ORCID 0009-0002-9123-7435)
 License: CC BY 4.0
 
 Arithmetic & Reproducibility Contract:
   * 100% pure Python 3 standard library (zero third-party dependencies).
-  * 100% exact integer, rational (Fraction), modular (F_5, F_7, F_17, F_31, Z_6,
-    Z_30, Z[zeta_8]/9, Z[zeta_8]/17), and cyclotomic (Q(zeta_8), Q(zeta_3),
-    Q(zeta_5), Q(zeta_17)) arithmetic.
+  * 100% exact integer, rational (Fraction), modular (F_5, F_7, F_17, F_31,
+    F_211, F_2311, Z_6, Z_30, Z_210, Z_2310, Z[zeta_8]/9, Z[zeta_8]/17), and
+    cyclotomic (Q(zeta_8), Q(zeta_3), Q(zeta_5), Q(zeta_17)) arithmetic.
   * Zero float or complex literals or calls, zero ast.Div (/), zero ast.Pow (**)
     or pow(), zero bare assert statements.
   * Self-audited in Module 0 via AST traversal and recursive dis bytecode
@@ -23,10 +23,13 @@ Epistemic Scope:
   * Ordinary total-language BPP versus BQP remains STRICTLY_OPEN.
   * Breaking Ben Daniel's O(t / sqrt(log t)) deterministic space bound on general
     unrestricted multitape BPTIME[t] or BQTIME[t] remains STRICTLY_OPEN.
-  * Space-bounded general-time Williams-to-QCSPACE compilation and arbitrary
-    prime-count (r >= 4) extensions are treated strictly as a conditional
-    resource-accounting ledger pending eight explicit uniformity, scheduling,
-    and general-r obligations documented in Section 5.4 of the manuscript.
+  * Fixed-tree log-height Model B is algebraically established for every fixed
+    prime count r >= 2 pending five uniform QCL circuit-compilation items
+    (B1)-(B5). General-time space-bounded Model-A reversible compilation remains
+    explicitly OPEN under four isolated compiler obligations (O1)-(O4),
+    documented in Section 5.4 of the manuscript alongside our certified finite
+    Toy TM, gather-gadget, bijective Bennett, and macroscopic schedule-descriptor
+    witnesses.
 """
 
 import ast
@@ -36,7 +39,7 @@ import types
 from fractions import Fraction
 from hashlib import sha256
 from itertools import combinations
-from math import gcd, isqrt
+from math import isqrt
 from os.path import abspath
 from time import monotonic_ns
 
@@ -47,8 +50,9 @@ PREPRINT_METADATA = {
         "Equivariant Matching-Vector Catalytic Tree Evaluation"
     ),
     "author": "Daniel Fredriksen (Quantyra Inc., ORCID 0009-0002-9123-7435)",
-    "version": "1.0.0",
-    "date": "2026-12-21",
+    "version": "2.0.0",
+    "prior_version": "1.0.0 (DOI 10.5281/zenodo.25489901, Concept DOI 10.5281/zenodo.25489900)",
+    "date": "2026-12-22",
     "license": "CC-BY-4.0",
     "formal_coverage": 0,
     "ordinary_bpp_vs_bqp": "STRICTLY_OPEN",
@@ -56,12 +60,13 @@ PREPRINT_METADATA = {
     "primary_references": (
         "Buhrman et al. TQC 2025 (arXiv:2506.16324, Thms 2-4); "
         "Morrison Orozco-Sheffield-Williams Oct 2026 (arXiv:2610.24377, Cor 4.6, Sec 5.1 / Lemma 5.1); "
-        "Henzinger-Pyne-Ragavan Feb 2026 (arXiv:2602.14320, Rem 3.3, Sec 4 Lemma 4.6, Sec 5 Thm 5.1 / Cor 5.2); "
-        "Williams STOC 2025 (arXiv:2502.17779, Thms 1.1 & 2.2, Secs 3-4); "
+        "Henzinger-Pyne-Ragavan Feb 2026 (arXiv:2602.14320, Rem 3.3, Lemmas 3.6 & 4.6, Thms 4.1 & 5.1, Cors 4.2 & 5.2); "
+        "Williams STOC 2025 (arXiv:2502.17779, Thms 1.1 & 2.2, Lemma 2.1, Secs 3-4); "
         "Ben Daniel Nov 2026 (arXiv:2611.01884, Thms 1-2, Lemmas 8-11); "
+        "S. Cook et al. TOCT 2012; Buhrman et al. STOC 2014; Cook-Mertz STOC 2020/2024; "
+        "Dankert-Cleve-Emerson-Livine PRA 2009; Gross-Audenaert-Eisert JMP 2007; "
         "Knill-Laflamme PRL 1998; Watrous Comput. Complexity 2003; Fefferman-Remscrim STOC 2021; "
-        "Cook-Mertz STOC 2020/2024; Grolmusz Combinatorica 2000; "
-        "Babai-Frankl 1992; Nisan Combinatorica 1992; Naor-Naor 1993; "
+        "Grolmusz Combinatorica 2000; Babai-Frankl 1992; Nisan Combinatorica 1992; Naor-Naor 1993; "
         "Alon-Babai-Itai 1986; Alon-Goldreich-Hastad-Peralta 1992; Ta-Shma STOC 2017; "
         "Fredriksen 2026 (DOI 10.5281/zenodo.25448918)"
     ),
@@ -80,7 +85,7 @@ ALLOWED_IMPORTS = frozenset((
     "types",
 ))
 
-ALLOWED_MATH_NAMES = frozenset(("gcd", "isqrt"))
+ALLOWED_MATH_NAMES = frozenset(("isqrt",))
 
 FORBIDDEN_CALL_NAMES = frozenset((
     "float",
@@ -220,10 +225,85 @@ def mod_inv_prime(a, p):
     return mod_pow(a_mod, p - 2, p)
 
 
+def mod_inv_coprime(a, m):
+    """Exact modular inverse of a mod m via extended Euclidean algorithm (raises if non-unit)."""
+    a %= m
+    if a == 0:
+        raise ZeroDivisionError("non-unit mod m")
+    old_r, r = a, m
+    old_s, s = 1, 0
+    while r != 0:
+        q = old_r // r
+        old_r, r = r, old_r - q * r
+        old_s, s = s, old_s - q * s
+    if old_r != 1:
+        raise ZeroDivisionError("non-unit mod m")
+    return old_s % m
+
+
+def is_prime_exact(n):
+    """Deterministic exact trial-division primality test for moderate integers."""
+    if n < 2:
+        return False
+    if n in (2, 3):
+        return True
+    if (n & 1) == 0 or (n % 3) == 0:
+        return False
+    lim = isqrt(n)
+    d = 5
+    while d <= lim:
+        if (n % d) == 0 or (n % (d + 2)) == 0:
+            return False
+        d += 6
+    return True
+
+
+def mult_order_mod_p(g, p):
+    """Exact multiplicative order of g in F_p^* (prime p)."""
+    g %= p
+    if g == 0:
+        raise ValueError("zero has no multiplicative order")
+    ord_val = p - 1
+    rem = ord_val
+    pf = []
+    d = 2
+    while d * d <= rem:
+        if rem % d == 0:
+            pf.append(d)
+            while rem % d == 0:
+                rem //= d
+        d += 1
+    if rem > 1:
+        pf.append(rem)
+    for pr in pf:
+        while ord_val % pr == 0 and mod_pow(g, ord_val // pr, p) == 1:
+            ord_val //= pr
+    return ord_val
+
+
+def ctz_int(n):
+    """Exact 2-adic valuation v_2(n) for positive integer n."""
+    if n <= 0:
+        raise ValueError("ctz_int requires n > 0")
+    c = 0
+    while (n & 1) == 0:
+        n >>= 1
+        c += 1
+    return c
+
+
 def ceil_div_int(a, b):
     if b <= 0:
         raise ValueError("ceil_div_int requires b > 0")
     return (a + b - 1) // b
+
+
+def ceil_isqrt(n):
+    """Exact integer ceil(sqrt(n)) for n >= 0."""
+    if n < 0:
+        raise ValueError("ceil_isqrt requires n >= 0")
+    r = isqrt(n)
+    return r if r * r == n else (r + 1)
 
 
 def ilog2_ceil(n):
@@ -236,6 +316,23 @@ def ilog2_floor(n):
     if n < 1:
         raise ValueError("ilog2_floor requires n >= 1")
     return n.bit_length() - 1
+
+
+def iroot_floor(n, r):
+    """Exact integer floor(n^{1/r}) for n >= 0, r >= 1."""
+    if n < 0 or r < 1:
+        raise ValueError("iroot_floor requires n >= 0 and r >= 1")
+    if n < 2 or r == 1:
+        return n
+    lo = 1
+    hi = 1 << ((n.bit_length() + r - 1) // r)
+    while lo < hi:
+        mid = (lo + hi + 1) // 2
+        if int_pow(mid, r) <= n:
+            lo = mid
+        else:
+            hi = mid - 1
+    return lo
 
 
 def colex_unrank_subset(rank, k, n):
@@ -272,6 +369,47 @@ def colex_rank_subset(sub):
     for j, x in enumerate(sub):
         tot += binom_int(x, j + 1)
     return tot
+
+
+def stream_colex_member(elem, rank, k, n):
+    """Low-subset-storage classical streaming colexicographic membership predicate:
+    tests whether elem belongs to the rank-th k-subset of {0..n-1} without materializing
+    the k-element subset tuple internally (classical binary search, not a demonstrated
+    reversible circuit subroutine)."""
+    if n < 0 or k < 0 or k > n:
+        raise ValueError("COLEX_INVALID_SUBSET_SIZE")
+    max_rank = binom_int(n, k)
+    if rank < 0 or rank >= max_rank:
+        raise ValueError("COLEX_INVALID_RANK")
+    if elem < 0 or elem >= n:
+        return False
+    rem = rank
+    hi = n - 1
+    found = False
+    for j in range(k, 0, -1):
+        lo_x = j - 1
+        hi_x = hi
+        while lo_x < hi_x:
+            mid = (lo_x + hi_x + 1) // 2
+            if binom_int(mid, j) <= rem:
+                lo_x = mid
+            else:
+                hi_x = mid - 1
+        if lo_x == elem:
+            found = True
+        rem -= binom_int(lo_x, j)
+        hi = lo_x - 1
+    return found
+
+
+def stream_colex_intersection_size(rk1, rk2, k, n):
+    """Compute |A_{rk1} cap A_{rk2}| by streaming element-by-element membership
+    without materializing k-element subset arrays."""
+    cnt = 0
+    for elem in range(n):
+        if stream_colex_member(elem, rk1, k, n) and stream_colex_member(elem, rk2, k, n):
+            cnt += 1
+    return cnt
 
 
 def icbrt_floor(n):
@@ -385,7 +523,6 @@ QO_OMEGA3 = (F0, F0, F0, F1)
 QO_OMEGA_INV = (F0, F0, F0, FM1)
 QO_SQRT2 = (F0, F1, F0, FM1)
 QO_INV_SQRT2 = (F0, FHALF, F0, -FHALF)
-QO_MINV_SQRT2 = (F0, -FHALF, F0, FHALF)
 
 QO_OMEGA_POWS = (
     QO_ONE,
@@ -407,7 +544,11 @@ def qo_from_frac(f):
 def qo_from_qsqrt2_i(a, b, c, d):
     """Construct (a + b*sqrt(2)) + i*(c + d*sqrt(2)) in Q(zeta_8).
     Recall sqrt(2) = omega - omega^3, i*sqrt(2) = omega + omega^3."""
-    return (a, b + d, c, d - b)
+    fa = a if type(a) is Fraction else Fraction(a, 1)
+    fb = b if type(b) is Fraction else Fraction(b, 1)
+    fc = c if type(c) is Fraction else Fraction(c, 1)
+    fd = d if type(d) is Fraction else Fraction(d, 1)
+    return (fa, fb + fd, fc, fd - fb)
 
 
 def qo_add(x, y):
@@ -480,11 +621,6 @@ def qo_inv(x):
 
 def qo_is_real(x):
     return x[2] == F0 and (x[1] + x[3]) == F0
-
-
-
-def qo_is_rational(x):
-    return x[1] == F0 and x[2] == F0 and x[3] == F0
 
 
 def qo_real_parts(x):
@@ -969,8 +1105,21 @@ def run_module_0_self_audit():
     check(fdiv(Fraction(3, 5), Fraction(9, 10)) == Fraction(2, 3), "prim_fdiv_exact", cat0)
     check(
         int_pow(3, 6) == 729 and fpow(Fraction(2, 3), -2) == Fraction(9, 4)
-        and icbrt_floor(1000) == 10 and icbrt_floor(999) == 9,
-        "prim_int_pow_fpow_icbrt_exact",
+        and icbrt_floor(1000) == 10 and icbrt_floor(999) == 9
+        and iroot_floor(10000, 4) == 10 and iroot_floor(9999, 4) == 9
+        and iroot_floor(243, 5) == 3 and iroot_floor(242, 5) == 2
+        and ceil_isqrt(16) == 4 and ceil_isqrt(17) == 5
+        and ctz_int(48) == 4 and ctz_int(960) == 6 and ctz_int(44520) == 3,
+        "prim_int_pow_fpow_iroot_ceil_isqrt_ctz_exact",
+        cat0,
+    )
+    check(
+        is_prime_exact(7) and is_prime_exact(31) and is_prime_exact(211)
+        and is_prime_exact(2311) and not is_prime_exact(210) and not is_prime_exact(30031)
+        and mult_order_mod_p(3, 7) == 6 and mult_order_mod_p(3, 31) == 30
+        and mult_order_mod_p(2, 211) == 210 and mult_order_mod_p(41, 211) == 210
+        and mult_order_mod_p(3, 2311) == 2310,
+        "prim_exact_primality_and_mult_order_7_31_211_2311",
         cat0,
     )
     check(qo_mul(QO_SQRT2, QO_INV_SQRT2) == QO_ONE, "prim_qo_sqrt2_exact", cat0)
@@ -980,9 +1129,17 @@ def run_module_0_self_audit():
         "prim_qo_inv_nontrivial_exact",
         cat0,
     )
+    coprime_neg_ok = False
+    try:
+        mod_inv_coprime(6, 15)
+    except ZeroDivisionError:
+        coprime_neg_ok = True
     check(
-        all((mod_inv_prime(a, p) * a) % p == 1 for p in (5, 7, 17, 31) for a in range(1, p)),
-        "prim_mod_inv_f5_f7_f17_f31",
+        all((mod_inv_prime(a, p) * a) % p == 1 for p in (5, 7, 17, 31, 211) for a in range(1, p))
+        and (mod_inv_prime(1234, 2311) * 1234) % 2311 == 1
+        and (mod_inv_coprime(7, 30) * 7) % 30 == 1
+        and coprime_neg_ok,
+        "prim_mod_inv_prime_and_coprime_exact",
         cat0,
     )
     check(
@@ -997,10 +1154,10 @@ def run_module_0_self_audit():
         cat0,
     )
     colex_neg_hit = True
-    for bad_rk in (3, -1):
+    for bad_args in ((3, 2, 3), (-1, 2, 3), (0, 0, -1), (0, -1, 2), (0, 3, 2)):
         raised = False
         try:
-            colex_unrank_subset(bad_rk, 2, 3)
+            colex_unrank_subset(*bad_args)
         except ValueError:
             raised = True
         if not raised:
@@ -1009,8 +1166,9 @@ def run_module_0_self_audit():
         colex_unrank_subset(0, 2, 3) == (0, 1)
         and colex_unrank_subset(1, 2, 3) == (0, 2)
         and colex_unrank_subset(2, 2, 3) == (1, 2)
+        and colex_rank_subset((1, 2)) == 2
     )
-    check(colex_neg_hit and colex_pos_ok, "prim_colex_unrank_invalid_rank_rejected", cat0)
+    check(colex_neg_hit and colex_pos_ok, "prim_colex_unrank_domain_and_roundtrip_exact", cat0)
 
     return {
         "source_sha256": src_sha256,
@@ -1168,6 +1326,287 @@ def _kraus_pure_fidelity(A_list, tau_sv):
 def _outer_ket_bra(sv):
     n = len(sv)
     return [[qo_mul(sv[i], qo_conj(sv[j])) for j in range(n)] for i in range(n)]
+
+
+def _kraus_pure_fidelity_unnorm(A_list, v_unnorm):
+    """Exact fidelity <u| E_C(|u><u|) |u> for unnormalized vector v_unnorm (dividing by ||v||^4)."""
+    n2 = qo_norm2(v_unnorm)
+    n4_inv = qo_inv(qo_mul(n2, n2))
+    acc = QO_ZERO
+    for Aa in A_list:
+        val = qo_inner(v_unnorm, qo_mat_vec(Aa, v_unnorm))
+        if val != QO_ZERO:
+            acc = qo_add(acc, qo_abs2(val))
+    return qo_mul(acc, n4_inv)
+
+
+def _kraus_apply_dm(A_list, rho):
+    """Exact channel E_C(rho) = sum_a A_a rho A_a^dagger over Q(zeta_8)."""
+    d_c = len(rho)
+    out = [[QO_ZERO] * d_c for _ in range(d_c)]
+    for Aa in A_list:
+        tmp = qo_mat_mul(qo_mat_mul(Aa, rho), qo_mat_dagger(Aa))
+        for i in range(d_c):
+            for j in range(d_c):
+                out[i][j] = qo_add(out[i][j], tmp[i][j])
+    return out
+
+
+def _gram_delta_from_kraus(A_list):
+    """Return (c_vec, deltas, G = sum_a Delta_a^dagger Delta_a, frob_normed = (1/d_c) Tr(G))."""
+    d_c = len(A_list[0])
+    inv_dc = Fraction(1, d_c)
+    c_vec = [qo_scale_frac(qo_trace(Aa), inv_dc) for Aa in A_list]
+    deltas = []
+    G = [[QO_ZERO] * d_c for _ in range(d_c)]
+    for a, Aa in enumerate(A_list):
+        Da = [
+            [qo_sub(Aa[r][c], c_vec[a] if r == c else QO_ZERO) for c in range(d_c)]
+            for r in range(d_c)
+        ]
+        deltas.append(Da)
+        DdD = qo_mat_mul(qo_mat_dagger(Da), Da)
+        for r in range(d_c):
+            for c in range(d_c):
+                G[r][c] = qo_add(G[r][c], DdD[r][c])
+    frob_normed = qo_scale_frac(qo_trace(G), inv_dc)
+    return c_vec, deltas, G, frob_normed
+
+
+def _verify_4angle_pperp_identity(A_list, u_vec, v_vec, eta_max_val):
+    """Exact 4-angle orthogonal-pair cancellation identity retaining perpendicular leakage P_perp
+    on arbitrary orthonormal pair (u_vec, v_vec) over Q(zeta_8):
+      sum_{w in {1,i,-1,-i}} eta((u + w v)/sqrt(2))
+        == ||phi_u - phi_v||^2 + eta(u) + eta(v) + L_perp(u) + L_perp(v) <= 4 * eta_max.
+    Returns (ok, beta_sum, gamma_sum, lperp_u, lperp_v)."""
+    d_c = len(u_vec)
+    if qo_norm2(u_vec) != QO_ONE or qo_norm2(v_vec) != QO_ONE or qo_inner(u_vec, v_vec) != QO_ZERO:
+        return False, QO_ZERO, QO_ZERO, QO_ZERO, QO_ZERO
+    lhs = QO_ZERO
+    for w_ph in (QO_ONE, QO_I, QO_MONE, QO_MI):
+        up = tuple(
+            qo_mul(QO_INV_SQRT2, qo_add(u_vec[i], qo_mul(w_ph, v_vec[i])))
+            for i in range(d_c)
+        )
+        lhs = qo_add(lhs, qo_sub(QO_ONE, _kraus_pure_fidelity(A_list, up)))
+    eta_u = qo_sub(QO_ONE, _kraus_pure_fidelity(A_list, u_vec))
+    eta_v = qo_sub(QO_ONE, _kraus_pure_fidelity(A_list, v_vec))
+    phi_diff2 = QO_ZERO
+    beta_sum = QO_ZERO
+    gamma_sum = QO_ZERO
+    lperp_u = QO_ZERO
+    lperp_v = QO_ZERO
+    for Aa in A_list:
+        Au = qo_mat_vec(Aa, u_vec)
+        Av = qo_mat_vec(Aa, v_vec)
+        uu = qo_inner(u_vec, Au)
+        vv = qo_inner(v_vec, Av)
+        uv = qo_inner(u_vec, Av)
+        vu = qo_inner(v_vec, Au)
+        phi_diff2 = qo_add(phi_diff2, qo_abs2(qo_sub(uu, vv)))
+        beta_sum = qo_add(beta_sum, qo_abs2(uv))
+        gamma_sum = qo_add(gamma_sum, qo_abs2(vu))
+        # P_perp w = w - <u|w> u - <v|w> v
+        pu = tuple(
+            qo_sub(qo_sub(Au[i], qo_mul(uu, u_vec[i])), qo_mul(vu, v_vec[i]))
+            for i in range(d_c)
+        )
+        pv = tuple(
+            qo_sub(qo_sub(Av[i], qo_mul(uv, u_vec[i])), qo_mul(vv, v_vec[i]))
+            for i in range(d_c)
+        )
+        lperp_u = qo_add(lperp_u, qo_norm2(pu))
+        lperp_v = qo_add(lperp_v, qo_norm2(pv))
+    rhs = qo_add(phi_diff2, qo_add(qo_add(eta_u, eta_v), qo_add(lperp_u, lperp_v)))
+    ok = (
+        lhs == rhs
+        and qo_real_cmp(lhs, qo_scale_frac(eta_max_val, Fraction(4, 1))) <= 0
+    )
+    return ok, beta_sum, gamma_sum, lperp_u, lperp_v
+
+
+def _verify_weighted_4angle_pperp_identity(A_list, u_vec, v_vec, a_w, b_w):
+    """Exact weighted 4-angle identity retaining P_perp at rational weight p = a_w^2/(a_w^2+b_w^2):
+      (1/4) sum_{w in {1,i,-1,-i}} eta(a_w u + b_w w v)
+        == p(1-p)||phi_u - phi_v||^2 + p^2 eta(u) + (1-p)^2 eta(v) + p(1-p)(L_perp(u) + L_perp(v))."""
+    d_c = len(u_vec)
+    if qo_norm2(u_vec) != QO_ONE or qo_norm2(v_vec) != QO_ONE or qo_inner(u_vec, v_vec) != QO_ZERO:
+        return False, QO_ZERO, QO_ZERO
+    p_w = Fraction(a_w * a_w, a_w * a_w + b_w * b_w)
+    q_w = F1 - p_w
+    avg_eta = QO_ZERO
+    for w_ph in (QO_ONE, QO_I, QO_MONE, QO_MI):
+        vec = tuple(
+            qo_add(qo_scale_frac(u_vec[i], a_w), qo_mul(qo_scale_frac(w_ph, b_w), v_vec[i]))
+            for i in range(d_c)
+        )
+        avg_eta = qo_add(avg_eta, qo_sub(QO_ONE, _kraus_pure_fidelity_unnorm(A_list, vec)))
+    avg_eta = qo_scale_frac(avg_eta, FQUART)
+    eta_u = qo_sub(QO_ONE, _kraus_pure_fidelity(A_list, u_vec))
+    eta_v = qo_sub(QO_ONE, _kraus_pure_fidelity(A_list, v_vec))
+    phi_diff2 = QO_ZERO
+    lperp_u = QO_ZERO
+    lperp_v = QO_ZERO
+    for Aa in A_list:
+        Au = qo_mat_vec(Aa, u_vec)
+        Av = qo_mat_vec(Aa, v_vec)
+        uu = qo_inner(u_vec, Au)
+        vv = qo_inner(v_vec, Av)
+        uv = qo_inner(u_vec, Av)
+        vu = qo_inner(v_vec, Au)
+        phi_diff2 = qo_add(phi_diff2, qo_abs2(qo_sub(uu, vv)))
+        pu = tuple(
+            qo_sub(qo_sub(Au[i], qo_mul(uu, u_vec[i])), qo_mul(vu, v_vec[i]))
+            for i in range(d_c)
+        )
+        pv = tuple(
+            qo_sub(qo_sub(Av[i], qo_mul(uv, u_vec[i])), qo_mul(vv, v_vec[i]))
+            for i in range(d_c)
+        )
+        lperp_u = qo_add(lperp_u, qo_norm2(pu))
+        lperp_v = qo_add(lperp_v, qo_norm2(pv))
+    rhs = qo_add(
+        qo_scale_frac(qo_add(phi_diff2, qo_add(lperp_u, lperp_v)), p_w * q_w),
+        qo_add(qo_scale_frac(eta_u, p_w * p_w), qo_scale_frac(eta_v, q_w * q_w)),
+    )
+    return (avg_eta == rhs), lperp_u, lperp_v
+
+
+def _build_householder_u_25_16():
+    """Exact 8x8 rational symmetric orthogonal unitary U_{25/16} in O(8) on 2+1 qubits (d_W=4, d_C=2):
+    H = I_4 - (1/11) u u^T with u = (4, -2, -1, -1) on span{|0,0>, |1,1>, |2,1>, |3,1>};
+    attains exact ||Delta||_op^2 / eta_max == (160/121) / (512/605) == 25/16 == c_tilde_2."""
+    u = (4, -2, -1, -1)
+    H = [
+        [qo_from_frac((F1 if i == j else F0) - Fraction(u[i] * u[j], 11)) for j in range(4)]
+        for i in range(4)
+    ]
+    sub = (0, 3, 5, 7)
+    U = [[QO_ONE if i == j else QO_ZERO for j in range(8)] for i in range(8)]
+    for a in range(4):
+        for b in range(4):
+            U[sub[a]][sub[b]] = H[a][b]
+    return U
+
+
+def _build_u_ent_2q(c_frac, s_frac):
+    """Exact 4x4 rational orthogonal entangling unitary on 1+1 qubits mixing |0,0> <-> |1,1>."""
+    cf = qo_from_frac(c_frac)
+    sf = qo_from_frac(s_frac)
+    return [
+        [cf, QO_ZERO, QO_ZERO, qo_neg(sf)],
+        [QO_ZERO, QO_ONE, QO_ZERO, QO_ZERO],
+        [QO_ZERO, QO_ZERO, QO_ONE, QO_ZERO],
+        [sf, QO_ZERO, QO_ZERO, cf],
+    ]
+
+
+def _build_small_eps_qi_witness(t_frac, u_frac):
+    """Exact 4x4 unitary in U(4) over Q(i) <= Q(zeta_8) on 1+1 qubits:
+      e^{i*phi} = ((1-t^2) + 2it)/(1+t^2), cos(th) = (1-u^2)/(1+u^2), sin(th) = 2u/(1+u^2).
+    As t -> 0+ with u/t -> sqrt(3/2), eta_max -> 0+ while ||Delta||_op^2 / eta_max -> 25/16."""
+    cp = fdiv(F1 - t_frac * t_frac, F1 + t_frac * t_frac)
+    sp = fdiv(Fraction(2, 1) * t_frac, F1 + t_frac * t_frac)
+    ct = fdiv(F1 - u_frac * u_frac, F1 + u_frac * u_frac)
+    st = fdiv(Fraction(2, 1) * u_frac, F1 + u_frac * u_frac)
+    eip = qo_from_qsqrt2_i(cp, F0, sp, F0)
+    emip = qo_from_qsqrt2_i(cp, F0, -sp, F0)
+    a00 = qo_scale_frac(eip, ct)
+    s_qo = qo_from_frac(st)
+    c_qo = qo_from_frac(ct)
+    return [
+        [a00, QO_ZERO, QO_ZERO, qo_neg(qo_scale_frac(eip, st))],
+        [QO_ZERO, emip, QO_ZERO, QO_ZERO],
+        [QO_ZERO, QO_ZERO, QO_ONE, QO_ZERO],
+        [s_qo, QO_ZERO, QO_ZERO, c_qo],
+    ], cp, sp, ct, st
+
+
+def _build_exact_dc3_unitary(t_frac, u_frac):
+    """Exact 9x9 unitary U^{(3)} in U(9) over Q(zeta_8) on d_W=3, d_C=3:
+    acts on span{|0,0>, |1,1>, |2,2>} (indices 0, 4, 8) and Identity on complement;
+    Kraus A_0 = diag(e^{i*phi}*cos(th), 1, 1), A_1 = (sin(th)/sqrt(2))|1><0|, A_2 = (sin(th)/sqrt(2))|2><0|."""
+    cp = fdiv(F1 - t_frac * t_frac, F1 + t_frac * t_frac)
+    sp = fdiv(Fraction(2, 1) * t_frac, F1 + t_frac * t_frac)
+    ct = fdiv(F1 - u_frac * u_frac, F1 + u_frac * u_frac)
+    st = fdiv(Fraction(2, 1) * u_frac, F1 + u_frac * u_frac)
+    eip = qo_from_qsqrt2_i(cp, F0, sp, F0)
+    inv_s2 = QO_INV_SQRT2
+    V3 = [
+        [qo_scale_frac(eip, ct), qo_neg(qo_scale_frac(eip, st)), QO_ZERO],
+        [qo_scale_frac(inv_s2, st), qo_scale_frac(inv_s2, ct), inv_s2],
+        [qo_scale_frac(inv_s2, st), qo_scale_frac(inv_s2, ct), qo_neg(inv_s2)],
+    ]
+    sub = (0, 4, 8)
+    U = [[QO_ONE if i == j else QO_ZERO for j in range(9)] for i in range(9)]
+    for a in range(3):
+        for b in range(3):
+            U[sub[a]][sub[b]] = V3[a][b]
+    return U, cp, sp, ct, st
+
+
+def _build_exact_dc4_unitary(t_frac, u_frac):
+    """Exact 40x40 unitary U^{(4)} in U(40) over Q(i) on d_W=10, d_C=4:
+    exact rational Householder reflection in O(10) with row-0 phase e^{i*phi}, embedded on
+    {|0,0>, |1..3, 1>, |4..6, 2>, |7..9, 3>}."""
+    cp = fdiv(F1 - t_frac * t_frac, F1 + t_frac * t_frac)
+    sp = fdiv(Fraction(2, 1) * t_frac, F1 + t_frac * t_frac)
+    ct = fdiv(F1 - u_frac * u_frac, F1 + u_frac * u_frac)
+    st = fdiv(Fraction(2, 1) * u_frac, F1 + u_frac * u_frac)
+    eip = qo_from_qsqrt2_i(cp, F0, sp, F0)
+    st3 = fdiv(st, Fraction(3, 1))
+    v_vec = [F1 - ct] + [-st3 for _ in range(9)]
+    inv_denom = fdiv(F1, F1 - ct)
+    V10 = [[QO_ZERO] * 10 for _ in range(10)]
+    for i in range(10):
+        for j in range(10):
+            h_ij = (F1 if i == j else F0) - v_vec[i] * v_vec[j] * inv_denom
+            V10[i][j] = qo_scale_frac(eip, h_ij) if i == 0 else qo_from_frac(h_ij)
+    sub = (0, 5, 9, 13, 18, 22, 26, 31, 35, 39)
+    U = [[QO_ONE if i == j else QO_ZERO for j in range(40)] for i in range(40)]
+    for a in range(10):
+        for b in range(10):
+            U[sub[a]][sub[b]] = V10[a][b]
+    return U, cp, sp, ct, st
+
+
+def _build_ry_ctrl_unitary(cos_f, sin_f):
+    """Exact 4x4 rational orthogonal controlled-R_y(theta) on 1+1 qubits:
+    U = R_y(theta) tensor |0><0|_C + I_W tensor |1><1|_C."""
+    c = qo_from_frac(cos_f)
+    s = qo_from_frac(sin_f)
+    return [
+        [c, QO_ZERO, qo_neg(s), QO_ZERO],
+        [QO_ZERO, QO_ONE, QO_ZERO, QO_ZERO],
+        [s, QO_ZERO, c, QO_ZERO],
+        [QO_ZERO, QO_ZERO, QO_ZERO, QO_ONE],
+    ]
+
+
+def _build_magic_projector_unitary(n_cat):
+    """Exact unitary U_magic^(n_cat) = X_W tensor |T^{tensor n}><T^{tensor n}| + I_W tensor (I - P_T)
+    over Q(zeta_8) on 1 + n_cat qubits, where |T> = (|0> + omega |1>)/sqrt(2)."""
+    d_c = 1 << n_cat
+    t1 = (QO_INV_SQRT2, qo_mul(QO_OMEGA, QO_INV_SQRT2))
+    tv = [QO_ONE]
+    for _ in range(n_cat):
+        nxt = []
+        for a in tv:
+            nxt.append(qo_mul(a, t1[0]))
+            nxt.append(qo_mul(a, t1[1]))
+        tv = nxt
+    tv = tuple(tv)
+    P = _outer_ket_bra(tv)
+    dim = 2 * d_c
+    U = [[QO_ZERO] * dim for _ in range(dim)]
+    for r in range(d_c):
+        for c in range(d_c):
+            imP = qo_sub(QO_ONE if r == c else QO_ZERO, P[r][c])
+            U[r][c] = imP
+            U[d_c + r][d_c + c] = imP
+            U[r][d_c + c] = P[r][c]
+            U[d_c + r][c] = P[r][c]
+    return U, tv
 
 
 def _finite_pair_probe_states(d_c):
@@ -1384,25 +1823,28 @@ def run_module_1_catalyst_rigidity():
             ]
             op_exact_ok = eig_ok and qo_is_hermitian_psd(M_psd)
 
-            # Improved finite-d_C & asymptotically sharp universal operator-norm upper bound:
-            # ||Delta||_op^2 <= c_d * eta_max <= c_d * eps < 4 * eps for all eps > 0 (with c_d * eta_max < 4 * eta_max when eta_max > 0; == 0 at eps == 0!)
-            ub_factor = F1 + Fraction(3, 1) * one_m_inv * one_m_inv
-            sharp_ub_val = ub_factor * eta_max_want
-            sharp_eps_ub = ub_factor * eps_val
+            # Tighter weighted 4-angle universal finite-d_C bound c_tilde = (1 + a_d)^2 < c_d = 1 + 3*a_d < 4:
+            # ||Delta||_op^2 <= c_tilde * eta_max <= c_tilde * eps < c_d * eps < 4 * eps for all eps > 0!
+            a_d_sq = one_m_inv * one_m_inv
+            ub_factor = F1 + Fraction(3, 1) * a_d_sq
+            ub_tilde_fac = (F1 + a_d_sq) * (F1 + a_d_sq)
+            sharp_ub_val = ub_tilde_fac * eta_max_want
+            sharp_eps_ub = ub_tilde_fac * eps_val
             M_ub_psd = [
                 [qo_sub(qo_from_frac(sharp_ub_val) if r == c else QO_ZERO, G[r][c]) for c in range(d_c)]
                 for r in range(d_c)
             ]
             op_ub_ok = (
                 qo_is_hermitian_psd(M_ub_psd)
+                and ub_tilde_fac < ub_factor < Fraction(4, 1)
                 and lam_exact <= sharp_ub_val
                 and sharp_ub_val <= sharp_eps_ub
                 and (
                     (eps_val == F0 and lam_exact == F0 and sharp_ub_val == F0)
                     or (
                         eps_val > F0
-                        and sharp_eps_ub < Fraction(4, 1) * eps_val
-                        and (eta_max_want == F0 or sharp_ub_val < Fraction(4, 1) * eta_max_want)
+                        and sharp_eps_ub < ub_factor * eps_val < Fraction(4, 1) * eps_val
+                        and (eta_max_want == F0 or sharp_ub_val < ub_factor * eta_max_want < Fraction(4, 1) * eta_max_want)
                     )
                 )
             )
@@ -1457,44 +1899,41 @@ def run_module_1_catalyst_rigidity():
 
     # ------------------------------------------------------------------
     # 3. Non-Block-Diagonal Entangling Perturbation Control (off-diagonal catalyst leakage!)
-    #    U_ent = exp-like real orthogonal 4x4 on 1+1 qubits mixing |0,0> <-> |1,1> by (15/17, 8/17)
+    #    U_ent = real orthogonal 4x4 on 1+1 qubits mixing |0,0> <-> |1,1> by (15/17, 8/17)
+    #    Includes explicit 4-angle P_perp-retaining identity on basis AND non-basis orthogonal pairs!
     # ------------------------------------------------------------------
-    c_p, s_p = qo_from_frac(Fraction(15, 17)), qo_from_frac(Fraction(8, 17))
-    U_ent = [
-        [c_p, QO_ZERO, QO_ZERO, qo_neg(s_p)],
-        [QO_ZERO, QO_ONE, QO_ZERO, QO_ZERO],
-        [QO_ZERO, QO_ZERO, QO_ONE, QO_ZERO],
-        [s_p, QO_ZERO, QO_ZERO, c_p],
-    ]
+    s_p = qo_from_frac(Fraction(8, 17))
+    U_ent = _build_u_ent_2q(Fraction(15, 17), Fraction(8, 17))
     check(qo_is_unitary(U_ent), "sec2_thm1_nonblock_entangling_1plus1q_unitary")
     A_ent = _extract_kraus_A(U_ent, 2, 2, x_in=0)
-    # Here A_0 = diag(15/17, 1), A_1 = [[0,0],[8/17, 0]] (genuinely non-diagonal off-diag transition |0>->|1>!)
-    c_ent = [qo_scale_frac(qo_trace(Aa), FHALF) for Aa in A_ent]
-    G_ent = [[QO_ZERO, QO_ZERO], [QO_ZERO, QO_ZERO]]
-    for a in range(2):
-        Da = [[qo_sub(A_ent[a][r][c], c_ent[a] if r == c else QO_ZERO) for c in range(2)] for r in range(2)]
-        DdD = qo_mat_mul(qo_mat_dagger(Da), Da)
-        for r in range(2):
-            for c in range(2):
-                G_ent[r][c] = qo_add(G_ent[r][c], DdD[r][c])
-    frob_ent = qo_scale_frac(qo_trace(G_ent), FHALF)
+    _, _, G_ent, frob_ent = _gram_delta_from_kraus(A_ent)
     fid_ent_sum = QO_ZERO
     eta_ent_max = QO_ZERO
     for tau in d2_1q:
         rho_t = _reduced_cat_dm_from_kraus(A_ent, tau)
-        eta_t = qo_sub(QO_ONE, dm_pure_fidelity_qo(rho_t, tau))
-        fid_ent_sum = qo_add(fid_ent_sum, dm_pure_fidelity_qo(rho_t, tau))
+        fid_t = dm_pure_fidelity_qo(rho_t, tau)
+        eta_t = qo_sub(QO_ONE, fid_t)
+        fid_ent_sum = qo_add(fid_ent_sum, fid_t)
         if qo_real_cmp(eta_t, eta_ent_max) > 0:
             eta_ent_max = eta_t
     eta_ent_bar = qo_sub(QO_ONE, qo_scale_frac(fid_ent_sum, Fraction(1, 6)))
-    # Analytically, for any unit |tau> = (tau_0, tau_1)^T with p = |tau_0|^2 in [0, 1],
-    # eta(tau) = (4/289)*p + (60/289)*p^2 is strictly increasing on [0, 1] and globally maximized at p = 1 (64/289).
-    # Sharp universal bound at d_c = 2: (1 + 3*(1/2)^2) * eta_max = (7/4) * eta_max = 112/289 >= 65/289 = lam_max(G_ent)!
-    bound_ent = qo_scale_frac(eta_ent_max, Fraction(7, 4))
+    # Tighter weighted bound c_tilde_2 = 25/16 gives (25/16)*(64/289) = 100/289 > 65/289 (and < old 112/289)!
+    bound_ent_tilde = qo_scale_frac(eta_ent_max, Fraction(25, 16))
     M_ent_psd = [
-        [qo_sub(bound_ent if r == c else QO_ZERO, G_ent[r][c]) for c in range(2)]
+        [qo_sub(bound_ent_tilde if r == c else QO_ZERO, G_ent[r][c]) for c in range(2)]
         for r in range(2)
     ]
+    # Execute exact 4-angle identity on U_ent for basis (|0>, |1>) AND non-basis (|+>, |->), (|+i>, |-i>)!
+    e0_2 = (QO_ONE, QO_ZERO)
+    e1_2 = (QO_ZERO, QO_ONE)
+    plus_2 = (QO_INV_SQRT2, QO_INV_SQRT2)
+    minus_2 = (QO_INV_SQRT2, qo_neg(QO_INV_SQRT2))
+    plusi_2 = (QO_INV_SQRT2, qo_mul(QO_I, QO_INV_SQRT2))
+    minusi_2 = (QO_INV_SQRT2, qo_mul(QO_MI, QO_INV_SQRT2))
+    ok_ent_z, _, gam_ent_z, _, _ = _verify_4angle_pperp_identity(A_ent, e0_2, e1_2, eta_ent_max)
+    ok_ent_x, bet_ent_x, gam_ent_x, _, _ = _verify_4angle_pperp_identity(A_ent, plus_2, minus_2, eta_ent_max)
+    ok_ent_y, bet_ent_y, gam_ent_y, _, _ = _verify_4angle_pperp_identity(A_ent, plusi_2, minusi_2, eta_ent_max)
+    record_inner_witness(12)
     check(
         A_ent[1][1][0] == s_p
         and frob_ent == qo_scale_frac(eta_ent_bar, Fraction(3, 2))
@@ -1502,23 +1941,38 @@ def run_module_1_catalyst_rigidity():
         and G_ent[0][0] == qo_from_frac(Fraction(65, 289))
         and G_ent[1][1] == qo_from_frac(Fraction(1, 289))
         and G_ent[0][1] == QO_ZERO
-        and qo_is_hermitian_psd(M_ent_psd),
-        "sec2_thm1_nonblock_offdiag_leakage_schur_and_sharp_7_4_opnorm_ub_exact",
+        and bound_ent_tilde == qo_from_frac(Fraction(100, 289))
+        and qo_is_hermitian_psd(M_ent_psd)
+        and ok_ent_z and gam_ent_z == qo_from_frac(Fraction(64, 289))
+        and ok_ent_x and qo_real_cmp(bet_ent_x, QO_ZERO) > 0 and qo_real_cmp(gam_ent_x, QO_ZERO) > 0
+        and ok_ent_y and qo_real_cmp(bet_ent_y, QO_ZERO) > 0 and qo_real_cmp(gam_ent_y, QO_ZERO) > 0,
+        "sec2_thm1_nonblock_offdiag_leakage_4angle_schur_and_25_16_opnorm_ub_exact",
     )
 
-    # boundary controls:
-    # (a) U = I on 1+1q under positive tolerance eps = 1/64 has eta_max == 0, Delta == 0:
-    #     0 <= c_2 * eta_max == 0 <= c_2 * eps == 7/256 < 4 * eps == 1/16!
-    # (b) U = I_W tensor Z_C on 1+1q under eps = 1 has phi_bar == 0 (undefined normalized |psi_0>)!
+    # Boundary controls (explicitly computing G, design infidelities, Frobenius norms, and PSD bounds!):
+    # (a) U = I on 1+1q under positive tolerance eps = 1/64: computed G = 0, eta_max = 0, frob = 0.
+    # (b) U = I_W tensor Z_C on 1+1q under eps = 1: computed phi_bar = 0, G = I_2 (op2 = 1),
+    #     frob = 1 == (3/2)*eta_bar (eta_bar = 2/3, eta_max = 1), PSD 25/16 * I - G >= 0.
     U_id4 = [[QO_ONE if r == c else QO_ZERO for c in range(4)] for r in range(4)]
     A_id4 = _extract_kraus_A(U_id4, 2, 2, x_in=0)
+    c_id4, _, G_id4, frob_id4 = _gram_delta_from_kraus(A_id4)
     eta_id_max = QO_ZERO
+    eta_id_sum = QO_ZERO
     for tau in d2_1q:
         et_i = qo_sub(QO_ONE, _kraus_pure_fidelity(A_id4, tau))
+        eta_id_sum = qo_add(eta_id_sum, et_i)
         if qo_real_cmp(et_i, eta_id_max) > 0:
             eta_id_max = et_i
+    eta_id_bar = qo_scale_frac(eta_id_sum, Fraction(1, 6))
     eps_pos_id = Fraction(1, 64)
-    c2_fac = Fraction(7, 4)
+    c2_tilde = Fraction(25, 16)
+    c2_old = Fraction(7, 4)
+    op2_id = G_id4[0][0][0]
+    M_id_psd = [
+        [qo_sub(qo_from_frac(c2_tilde * eps_pos_id) if r == c else QO_ZERO, G_id4[r][c]) for c in range(2)]
+        for r in range(2)
+    ]
+
     U_iz = [
         [QO_ONE, QO_ZERO, QO_ZERO, QO_ZERO],
         [QO_ZERO, QO_MONE, QO_ZERO, QO_ZERO],
@@ -1526,13 +1980,37 @@ def run_module_1_catalyst_rigidity():
         [QO_ZERO, QO_ZERO, QO_ZERO, QO_MONE],
     ]
     A_iz = _extract_kraus_A(U_iz, 2, 2, x_in=0)
-    phi_bar_iz = tuple(qo_scale_frac(qo_trace(Aa), FHALF) for Aa in A_iz)
+    c_iz, _, G_iz, frob_iz = _gram_delta_from_kraus(A_iz)
+    eta_iz_max = QO_ZERO
+    eta_iz_sum = QO_ZERO
+    for tau in d2_1q:
+        et_z = qo_sub(QO_ONE, _kraus_pure_fidelity(A_iz, tau))
+        eta_iz_sum = qo_add(eta_iz_sum, et_z)
+        if qo_real_cmp(et_z, eta_iz_max) > 0:
+            eta_iz_max = et_z
+    eta_iz_bar = qo_scale_frac(eta_iz_sum, Fraction(1, 6))
+    op2_iz = G_iz[0][0][0]
+    M_iz_psd = [
+        [qo_sub(qo_from_frac(c2_tilde * eta_iz_max[0]) if r == c else QO_ZERO, G_iz[r][c]) for c in range(2)]
+        for r in range(2)
+    ]
+    record_inner_witness(12)
     check(
-        eta_id_max == QO_ZERO
-        and F0 <= c2_fac * F0 <= c2_fac * eps_pos_id < Fraction(4, 1) * eps_pos_id
+        qo_is_unitary(U_id4)
+        and tuple(c_id4) == (QO_ONE, QO_ZERO)
+        and G_id4 == [[QO_ZERO, QO_ZERO], [QO_ZERO, QO_ZERO]]
+        and frob_id4 == QO_ZERO and eta_id_max == QO_ZERO and eta_id_bar == QO_ZERO
+        and op2_id <= c2_tilde * eta_id_max[0] < c2_tilde * eps_pos_id < c2_old * eps_pos_id < Fraction(4, 1) * eps_pos_id
+        and qo_is_hermitian_psd(M_id_psd)
         and qo_is_unitary(U_iz)
-        and phi_bar_iz == (QO_ZERO, QO_ZERO),
-        "sec2_thm1_boundary_controls_zero_infidelity_pos_eps_and_zero_mean_IZ",
+        and tuple(c_iz) == (QO_ZERO, QO_ZERO)
+        and G_iz == [[QO_ONE, QO_ZERO], [QO_ZERO, QO_ONE]]
+        and frob_iz == QO_ONE and eta_iz_bar == qo_from_frac(Fraction(2, 3))
+        and frob_iz == qo_scale_frac(eta_iz_bar, Fraction(3, 2))
+        and eta_iz_max == QO_ONE
+        and op2_iz == F1 and op2_iz <= c2_tilde * eta_iz_max[0] < c2_old * eta_iz_max[0]
+        and qo_is_hermitian_psd(M_iz_psd),
+        "sec2_thm1_boundary_controls_computed_G_eta_frob_id_and_zero_mean_IZ",
     )
 
     # (c) Multi-input hypothesis control: U_ctrlZ = |0><0|_W tensor I_C + |1><1|_W tensor Z_C
@@ -1631,22 +2109,660 @@ def run_module_1_catalyst_rigidity():
     )
 
     # ------------------------------------------------------------------
-    # 4. Theorem 2: Classical-Basis vs. Maximally-Mixed Marginal vs. Superposition Trichotomy
-    #    on 1+2 and 1+3 qubit non-factorizable circuits in Q(zeta_8)!
+    # 5. Theorem 2: Exact Finite-d_C=2 Closure at 25/16 (Householder U_{25/16} +
+    #    7-Term Pell Sequence + 11/9 Fixed-Slope Plateau Regression) & Explicit
+    #    Exact Finite Unitaries U^{(3)} in U(9) and U^{(4)} in U(40)
     # ------------------------------------------------------------------
-    # V_magic = H T H = (1/2) [[1+w, 1-w], [1-w, 1+w]]
+    U_25 = _build_householder_u_25_16()
+    check(qo_is_unitary(U_25), "sec2_thm2_u_25_16_exact_8x8_rational_orthogonal_unitary")
+    A_25 = _extract_kraus_A(U_25, 4, 2, x_in=0)
+    _, _, G_25, frob_25 = _gram_delta_from_kraus(A_25)
+
+    w4_ok = True
+    for a_w, b_w in ((2, 1), (1, 1), (3, 4)):
+        ok_w, _, _ = _verify_weighted_4angle_pperp_identity(A_25, e0_2, e1_2, a_w, b_w)
+        if not ok_w:
+            w4_ok = False
+    record_inner_witness(12)
+
+    eta_max_25 = Fraction(512, 605)
+    op2_25 = Fraction(160, 121)
+    u_opt_25 = (qo_from_frac(2), QO_ONE)  # p^* = 4/5
+    eta_at_opt = qo_sub(QO_ONE, _kraus_pure_fidelity_unnorm(A_25, u_opt_25))
+    quad_cert_ok = True
+    for a_w, b_w in ((0, 1), (1, 1), (1, 0), (2, 1)):
+        p_f = Fraction(a_w * a_w, a_w * a_w + b_w * b_w)
+        got_e = qo_sub(QO_ONE, _kraus_pure_fidelity_unnorm(A_25, (qo_from_frac(a_w), qo_from_frac(b_w))))
+        want_e = qo_from_frac(eta_max_25 - Fraction(160, 121) * (p_f - Fraction(4, 5)) * (p_f - Fraction(4, 5)))
+        if got_e != want_e:
+            quad_cert_ok = False
+    phase_inv_25 = all(
+        qo_sub(QO_ONE, _kraus_pure_fidelity_unnorm(A_25, (qo_from_frac(2), w_ph))) == qo_from_frac(eta_max_25)
+        for w_ph in (QO_ONE, QO_OMEGA, QO_I, QO_MONE)
+    )
+    n2_u = Fraction(5, 1)
+    u_proj = [[qo_scale_frac(qo_mul(u_opt_25[i], qo_conj(u_opt_25[j])), fdiv(F1, n2_u)) for j in range(2)] for i in range(2)]
+    rho_opt_25 = _kraus_apply_dm(A_25, u_proj)
+    rk2_25, d2_opt_25 = dm_exact_rank2_trace_dist_sq(rho_opt_25, u_proj)
+    d2_global_ok = True
+    for a_w, b_w in ((0, 1), (1, 1), (2, 1)):
+        p_f = Fraction(a_w * a_w, a_w * a_w + b_w * b_w)
+        n2_ab = Fraction(a_w * a_w + b_w * b_w, 1)
+        v_ab = (qo_from_frac(a_w), qo_from_frac(b_w))
+        pr_ab = [[qo_scale_frac(qo_mul(v_ab[i], qo_conj(v_ab[j])), fdiv(F1, n2_ab)) for j in range(2)] for i in range(2)]
+        rk_ab, d2_ab = dm_exact_rank2_trace_dist_sq(_kraus_apply_dm(A_25, pr_ab), pr_ab)
+        want_d2_ab = qo_from_frac(Fraction(256, 121) * p_f - Fraction(21760, 14641) * p_f * p_f)
+        if (not rk_ab) or d2_ab != want_d2_ab:
+            d2_global_ok = False
+    dmax2_25 = Fraction(64, 85)
+    M_psd_25 = [[qo_sub(qo_from_frac(op2_25) if r == c else QO_ZERO, G_25[r][c]) for c in range(2)] for r in range(2)]
+    check(
+        w4_ok and quad_cert_ok and phase_inv_25 and rk2_25 and d2_global_ok
+        and eta_at_opt == qo_from_frac(eta_max_25)
+        and d2_opt_25 == qo_from_frac(Fraction(54272, 73205))
+        and fdiv(op2_25 * op2_25, dmax2_25) == Fraction(34000, 14641)
+        and Fraction(34000, 14641) > Fraction(9, 4)
+        and G_25[0][0] == qo_from_frac(op2_25)
+        and G_25[0][1] == QO_ZERO
+        and qo_is_hermitian_psd(M_psd_25)
+        and fdiv(op2_25, eta_max_25) == Fraction(25, 16)
+        and qo_real_cmp(d2_opt_25, qo_from_frac(eta_max_25 * eta_max_25)) > 0,
+        "sec2_thm2_u_25_16_exact_ratio_25_16_Dmax2_64_85_weighted_4angle_and_psd",
+    )
+
+    U_89 = _build_u_ent_2q(Fraction(-39, 89), Fraction(80, 89))
+    A_89 = _extract_kraus_A(U_89, 2, 2, x_in=0)
+    _, _, G_89, _ = _gram_delta_from_kraus(A_89)
+    c89 = Fraction(-39, 89)
+    eta_max_89 = fdiv(fpow(F1 - c89, 3), Fraction(-8, 1) * c89)
+    op2_89 = (F1 - c89 * c89) + fdiv((F1 - c89) * (F1 - c89), Fraction(4, 1))
+    check(
+        qo_is_unitary(U_89)
+        and G_89[0][0] == qo_from_frac(op2_89)
+        and fdiv(op2_89, eta_max_89) == Fraction(1599, 1024)
+        and Fraction(1599, 1024) < Fraction(25, 16),
+        "sec2_thm2_1plus1q_rational_witness_39_80_89_ratio_1599_1024",
+    )
+
+    pell_convergents = (
+        (5, 4), (11, 9), (49, 40), (109, 89), (485, 396), (1079, 881), (4801, 3920),
+    )
+    small_eps_ratios = {}
+    small_eps_ok = True
+    prev_gap = F1
+    prev_eta = F1
+    rat_j4 = F0
+    for idx_p, (a_cf, b_cf) in enumerate(pell_convergents, start=1):
+        if (2 * a_cf * a_cf - 3 * b_cf * b_cf) not in (-1, 2):
+            small_eps_ok = False
+        t_f = Fraction(1, 1 << (2 * idx_p))
+        u_f = Fraction(a_cf, b_cf) * t_f
+        U_qi, cp, sp, ct, st = _build_small_eps_qi_witness(t_f, u_f)
+        if not qo_is_unitary(U_qi):
+            small_eps_ok = False
+        A_qi = _extract_kraus_A(U_qi, 2, 2, x_in=0)
+        _, _, G_qi, _ = _gram_delta_from_kraus(A_qi)
+        c2p = cp * cp - sp * sp
+        B_c = Fraction(2, 1) - Fraction(2, 1) * ct * c2p - st * st
+        A_c = Fraction(2, 1) - Fraction(2, 1) * ct * c2p - Fraction(2, 1) * st * st
+        if not (A_c > F0 and F0 < B_c <= Fraction(2, 1) * A_c):
+            small_eps_ok = False
+        for a_w, b_w in ((0, 1), (1, 1), (1, 0)):
+            pf = Fraction(a_w * a_w, a_w * a_w + b_w * b_w)
+            got_e = qo_sub(QO_ONE, _kraus_pure_fidelity_unnorm(A_qi, (qo_from_frac(a_w), qo_from_frac(b_w))))
+            if got_e != qo_from_frac(B_c * pf - A_c * pf * pf):
+                small_eps_ok = False
+        e_base_p = qo_from_frac(B_c * FHALF - A_c * FQUART)
+        for w_ph in (QO_ONE, QO_OMEGA, QO_I, QO_MONE):
+            if qo_sub(QO_ONE, _kraus_pure_fidelity_unnorm(A_qi, (QO_ONE, w_ph))) != e_base_p:
+                small_eps_ok = False
+        eta_max_qi = fdiv(B_c * B_c, Fraction(4, 1) * A_c)
+        op2_qi = G_qi[0][0][0]
+        rat_qi = fdiv(op2_qi, eta_max_qi)
+        gap_qi = Fraction(25, 16) - rat_qi
+        if not (
+            F0 < gap_qi < prev_gap
+            and F0 < eta_max_qi < prev_eta
+            and G_qi[0][1] == QO_ZERO
+            and qo_real_cmp(G_qi[0][0], G_qi[1][1]) >= 0
+        ):
+            small_eps_ok = False
+        prev_gap = gap_qi
+        prev_eta = eta_max_qi
+        if idx_p == 4:
+            rat_j4 = rat_qi
+        small_eps_ratios[f"j{idx_p}_{a_cf}_{b_cf}"] = (
+            f"eta_lt_2^{-((eta_max_qi.denominator // eta_max_qi.numerator).bit_length() - 1)}" if eta_max_qi < F1 else str(eta_max_qi),
+            f"gap_lt_2^{-((gap_qi.denominator // gap_qi.numerator).bit_length() - 1)}",
+        )
+    if not (prev_gap < Fraction(1, 100_000_000_000_000) and prev_eta < Fraction(1, 10_000_000)):
+        small_eps_ok = False
+    z_fixed_11_9 = Fraction(121, 81)
+    lim_fixed_11_9 = fdiv((F1 + z_fixed_11_9) * (Fraction(4, 1) - z_fixed_11_9), Fraction(4, 1))
+    fix_rats = []
+    fix_unit_ok = True
+    for t_fix_den in (1024, 2048):
+        U_fix, cp_f, sp_f, ct_f, st_f = _build_small_eps_qi_witness(Fraction(1, t_fix_den), Fraction(11, 9 * t_fix_den))
+        if not qo_is_unitary(U_fix):
+            fix_unit_ok = False
+        A_fix = _extract_kraus_A(U_fix, 2, 2, x_in=0)
+        _, _, G_fix, _ = _gram_delta_from_kraus(A_fix)
+        c2p_f = cp_f * cp_f - sp_f * sp_f
+        B_fix = Fraction(2, 1) - Fraction(2, 1) * ct_f * c2p_f - st_f * st_f
+        A_fix_c = Fraction(2, 1) - Fraction(2, 1) * ct_f * c2p_f - Fraction(2, 1) * st_f * st_f
+        fix_rats.append(fdiv(G_fix[0][0][0], fdiv(B_fix * B_fix, Fraction(4, 1) * A_fix_c)))
+    rat_fix_1024, rat_fix_2048 = fix_rats
+    fixed_plateau_ok = (
+        fix_unit_ok
+        and lim_fixed_11_9 == Fraction(20503, 13122)
+        and Fraction(25, 16) - lim_fixed_11_9 == Fraction(1, 104976)
+        and lim_fixed_11_9 < rat_fix_2048 < rat_fix_1024 < rat_j4 < Fraction(25, 16)
+        and (rat_fix_1024 - lim_fixed_11_9) < Fraction(1, 100_000_000)
+        and (Fraction(25, 16) - rat_fix_1024) > Fraction(1, 106_000)
+    )
+    record_inner_witness(7 * 7 + 2)
+    check(small_eps_ok and fixed_plateau_ok, "sec2_thm2_pell_qi_sequence_to_25_16_and_fixed_11_9_plateau_regression")
+
+    finite_dc_table = {}
+    dc_ok = True
+    for d_c in (2, 3, 4, 8):
+        a_d = Fraction((d_c - 1) * (d_c - 1), d_c * d_c)
+        c_old = F1 + Fraction(3, 1) * a_d
+        c_new = (F1 + a_d) * (F1 + a_d)
+        lb_bd = Fraction(4, 1) * a_d
+        if not (c_new == c_old - a_d * (F1 - a_d) and lb_bd <= c_new < c_old < Fraction(4, 1)):
+            dc_ok = False
+        p_star = fdiv(F1, F1 + a_d)
+        if p_star != Fraction(d_c * d_c, d_c * d_c + (d_c - 1) * (d_c - 1)):
+            dc_ok = False
+        finite_dc_table[d_c] = (str(lb_bd), str(c_new), str(c_old))
+    dc34_fo_ok = True
+    for d_c, l2, want_lim, key_lbl in (
+        (3, Fraction(6, 25), Fraction(121, 63), "d3_analytic_target"),
+        (4, Fraction(1, 20), Fraction(8673, 3844), "d4_analytic_target"),
+        (3, Fraction(2401, 10000), Fraction(8674054328, 4516243209), "d3_fixed_slope_lim"),
+        (4, Fraction(81, 1600), Fraction(1543113, 683929), "d4_fixed_slope_lim"),
+    ):
+        a_d = Fraction((d_c - 1) * (d_c - 1), d_c * d_c)
+        A_v = F1 - fdiv(l2, d_c - 1)
+        B_v = F1 + fdiv(l2 * Fraction(d_c - 2, 1), d_c - 1)
+        vmax = fdiv(B_v * B_v, Fraction(4, 1) * A_v)
+        rat_d = fdiv(a_d + l2, vmax)
+        c_new = (F1 + a_d) * (F1 + a_d)
+        if not (rat_d == want_lim and B_v <= Fraction(2, 1) * A_v and Fraction(4, 1) * a_d < rat_d < c_new):
+            dc34_fo_ok = False
+        finite_dc_table[key_lbl] = str(rat_d)
+    if Fraction(8674054328, 4516243209) == Fraction(121, 63) or Fraction(1543113, 683929) == Fraction(8673, 3844):
+        dc34_fo_ok = False
+
+    dc34_real_ok = True
+    u3_pperp_ok = False
+    for d_c_r, d_w_r, builder_fn, slope_f, t_r, test_vecs, min_rat in (
+        (
+            3, 3, _build_exact_dc3_unitary, Fraction(49, 100), Fraction(1, 128),
+            (
+                (QO_ZERO, QO_ONE, QO_ZERO),
+                (QO_ONE, QO_ZERO, QO_ZERO),
+                (QO_ONE, QO_ONE, QO_ZERO),
+                (QO_ONE, QO_I, QO_OMEGA),
+                (qo_from_frac(2), QO_OMEGA, qo_scale_frac(QO_I, Fraction(3, 1))),
+            ),
+            Fraction(19206, 10000),
+        ),
+        (
+            4, 10, _build_exact_dc4_unitary, Fraction(9, 40), Fraction(1, 128),
+            (
+                (QO_ZERO, QO_ONE, QO_ZERO, QO_ZERO),
+                (QO_ONE, QO_ZERO, QO_ZERO, QO_ZERO),
+                (QO_ONE, QO_ONE, QO_ZERO, QO_ZERO),
+                (QO_ONE, QO_I, QO_MONE, qo_from_frac(2)),
+                (qo_from_frac(3), QO_OMEGA, qo_scale_frac(QO_I, Fraction(2, 1)), QO_ONE),
+            ),
+            Fraction(8673, 3844),
+        ),
+    ):
+        u_r = slope_f * t_r
+        U_r, cp_r, sp_r, ct_r, st_r = builder_fn(t_r, u_r)
+        if not qo_is_unitary(U_r):
+            dc34_real_ok = False
+        A_r = _extract_kraus_A(U_r, d_w_r, d_c_r, x_in=0)
+        iso_sum = [[QO_ZERO] * d_c_r for _ in range(d_c_r)]
+        for Aa in A_r:
+            AdA = qo_mat_mul(qo_mat_dagger(Aa), Aa)
+            for rr in range(d_c_r):
+                for cc in range(d_c_r):
+                    iso_sum[rr][cc] = qo_add(iso_sum[rr][cc], AdA[rr][cc])
+        for rr in range(d_c_r):
+            for cc in range(d_c_r):
+                if iso_sum[rr][cc] != (QO_ONE if rr == cc else QO_ZERO):
+                    dc34_real_ok = False
+        _, _, G_r, _ = _gram_delta_from_kraus(A_r)
+        two_omc = Fraction(2, 1) * (F1 - ct_r * cp_r)
+        B_r = two_omc - fdiv(st_r * st_r, Fraction(d_c_r - 1, 1))
+        A_r_c = two_omc - fdiv(Fraction(d_c_r, 1) * st_r * st_r, Fraction(d_c_r - 1, 1))
+        if not (A_r_c > F0 and F0 < B_r <= Fraction(2, 1) * A_r_c):
+            dc34_real_ok = False
+        for tv in test_vecs:
+            p_tv = fdiv(qo_abs2(tv[0])[0], qo_norm2(tv)[0])
+            got_e_tv = qo_sub(QO_ONE, _kraus_pure_fidelity_unnorm(A_r, tv))
+            if got_e_tv != qo_from_frac(B_r * p_tv - A_r_c * p_tv * p_tv):
+                dc34_real_ok = False
+        eta_max_r = fdiv(B_r * B_r, Fraction(4, 1) * A_r_c)
+        op2_r = G_r[0][0][0]
+        M_psd_r = [[qo_sub(qo_from_frac(op2_r) if rr == cc else QO_ZERO, G_r[rr][cc]) for cc in range(d_c_r)] for rr in range(d_c_r)]
+        if not qo_is_hermitian_psd(M_psd_r):
+            dc34_real_ok = False
+        rat_r = fdiv(op2_r, eta_max_r)
+        a_d_r = Fraction((d_c_r - 1) * (d_c_r - 1), d_c_r * d_c_r)
+        c_new_r = (F1 + a_d_r) * (F1 + a_d_r)
+        if not (Fraction(4, 1) * a_d_r < min_rat < rat_r < c_new_r):
+            dc34_real_ok = False
+        finite_dc_table[f"d{d_c_r}_exact_U_ratio_ppm"] = rat_r.numerator * 1_000_000 // rat_r.denominator
+
+        # Execute genuine nonzero P_perp 4-angle AND weighted 4-angle identities on U^{(3)} (d_C = 3)!
+        if d_c_r == 3:
+            u3_e0 = (QO_ONE, QO_ZERO, QO_ZERO)
+            u3_e1 = (QO_ZERO, QO_ONE, QO_ZERO)
+            u3_nb0 = (QO_INV_SQRT2, QO_INV_SQRT2, QO_ZERO)
+            u3_nb1 = (QO_INV_SQRT2, qo_neg(QO_INV_SQRT2), QO_ZERO)
+            ok3_b, _, g3_b, lp3_u, _ = _verify_4angle_pperp_identity(A_r, u3_e0, u3_e1, qo_from_frac(eta_max_r))
+            ok3_nb, b3_nb, g3_nb, lp3_nbu, lp3_nbv = _verify_4angle_pperp_identity(A_r, u3_nb0, u3_nb1, qo_from_frac(eta_max_r))
+            ok3_w, lp3_wu, _ = _verify_weighted_4angle_pperp_identity(A_r, u3_e0, u3_e1, 3, 2)
+            u3_pperp_ok = (
+                ok3_b and qo_real_cmp(g3_b, QO_ZERO) > 0 and qo_real_cmp(lp3_u, QO_ZERO) > 0
+                and ok3_nb and qo_real_cmp(b3_nb, QO_ZERO) > 0 and qo_real_cmp(g3_nb, QO_ZERO) > 0
+                and qo_real_cmp(lp3_nbu, QO_ZERO) > 0 and qo_real_cmp(lp3_nbv, QO_ZERO) > 0
+                and ok3_w and qo_real_cmp(lp3_wu, QO_ZERO) > 0
+            )
+    record_inner_witness(10 + 12)
+    check(
+        dc_ok and dc34_fo_ok and dc34_real_ok and u3_pperp_ok,
+        "sec2_thm2_universal_c_tilde_explicit_dc3_U9_dc4_U40_and_nonzero_Pperp_4angle_exact",
+    )
+
+    # ------------------------------------------------------------------
+    # 6. Theorem 3: Stabilizer-Only 2-Design Rigidity, Stabilizer-Weight Exponential
+    #    Op-Norm Separation, 1-Design Collapse, & DQC_1/BQ_U CL lambda-Mixed Boundary
+    # ------------------------------------------------------------------
+    fid_sum_25 = QO_ZERO
+    for s_st in d2_1q:
+        fid_sum_25 = qo_add(fid_sum_25, _kraus_pure_fidelity_unnorm(A_25, s_st))
+    eta_bar_stab_25 = qo_sub(QO_ONE, qo_scale_frac(fid_sum_25, Fraction(1, 6)))
     p_pw = qo_scale_frac(qo_add(QO_ONE, QO_OMEGA), FHALF)
     p_mw = qo_scale_frac(qo_sub(QO_ONE, QO_OMEGA), FHALF)
+    U_fac = [
+        [p_pw, QO_ZERO, p_mw, QO_ZERO],
+        [QO_ZERO, p_pw, QO_ZERO, p_mw],
+        [p_mw, QO_ZERO, p_pw, QO_ZERO],
+        [QO_ZERO, p_mw, QO_ZERO, p_pw],
+    ]
+    A_fac = _extract_kraus_A(U_fac, 2, 2, x_in=0)
+    _, _, _, frob_fac = _gram_delta_from_kraus(A_fac)
+    t_ket_1 = (QO_INV_SQRT2, qo_mul(QO_OMEGA, QO_INV_SQRT2))
+    stab_zero_fac = all(_kraus_pure_fidelity_unnorm(A_fac, s_st) == QO_ONE for s_st in d2_1q)
+    magic_auto_fac = (_kraus_pure_fidelity_unnorm(A_fac, t_ket_1) == QO_ONE)
+    check(
+        frob_25 == qo_scale_frac(eta_bar_stab_25, Fraction(3, 2))
+        and qo_is_unitary(U_fac) and stab_zero_fac and frob_fac == QO_ZERO and magic_auto_fac,
+        "sec2_thm3_stabilizer_only_frobenius_and_eps0_auto_allhaar_factorization",
+    )
+
+    magic_sep_summary = {}
+    for n_cat, stab_set in ((1, d2_1q), (2, d2_2q)):
+        d_c = 1 << n_cat
+        U_m, t_ket = _build_magic_projector_unitary(n_cat)
+        A_m = _extract_kraus_A(U_m, 2, d_c, x_in=0)
+        _, _, G_m, frob_m = _gram_delta_from_kraus(A_m)
+        want_frob = Fraction(2 * (d_c - 1), d_c * d_c)
+        want_op2 = Fraction(2 * (d_c - 1) * (d_c - 1), d_c * d_c)
+        Gt = qo_mat_vec(G_m, t_ket)
+        eig_m_ok = all(Gt[i] == qo_scale_frac(t_ket[i], want_op2) for i in range(d_c))
+        M_m_psd = [[qo_sub(qo_from_frac(want_op2) if r == c else QO_ZERO, G_m[r][c]) for c in range(d_c)] for r in range(d_c)]
+        psd_m_ok = qo_is_hermitian_psd(M_m_psd)
+
+        fid_sum = QO_ZERO
+        max_p = QO_ZERO
+        rk2_all_ok = True
+        for s_st in stab_set:
+            p_s = qo_abs2(qo_inner(s_st, t_ket))
+            if qo_real_cmp(p_s, max_p) > 0:
+                max_p = p_s
+            fid_s = _kraus_pure_fidelity_unnorm(A_m, s_st)
+            fid_sum = qo_add(fid_sum, fid_s)
+            eta_s = qo_sub(QO_ONE, fid_s)
+            s_proj = _outer_ket_bra(s_st)
+            rho_s = _kraus_apply_dm(A_m, s_proj)
+            rk_ok, d2_s = dm_exact_rank2_trace_dist_sq(rho_s, s_proj)
+            want_d2 = qo_mul(p_s, qo_sub(QO_ONE, p_s))
+            if (not rk_ok) or (d2_s != want_d2) or (eta_s != qo_scale_frac(want_d2, Fraction(2, 1))):
+                rk2_all_ok = False
+        record_inner_witness(len(stab_set))
+        eta_bar_s = qo_sub(QO_ONE, qo_scale_frac(fid_sum, Fraction(1, len(stab_set))))
+        cos2_pi8 = qo_from_qsqrt2_i(FHALF, FQUART, F0, F0)
+        want_max_p = cos2_pi8 if n_cat == 1 else qo_mul(cos2_pi8, cos2_pi8)
+        sw_vs_sqrt3_ok = qo_real_cmp(qo_mul(cos2_pi8, cos2_pi8), qo_from_frac(Fraction(3, 4))) < 0
+        check(
+            qo_is_unitary(U_m) and eig_m_ok and psd_m_ok and rk2_all_ok and sw_vs_sqrt3_ok
+            and frob_m == qo_from_frac(want_frob)
+            and frob_m == qo_scale_frac(eta_bar_s, Fraction(d_c + 1, d_c))
+            and max_p == want_max_p,
+            f"sec2_thm3_magic_projector_n{n_cat}_stabilizer_2design_vs_opnorm_exact",
+        )
+        magic_sep_summary[f"n{n_cat}"] = (str(want_frob), str(want_op2), str(max_p[0]), str(max_p[1]))
+
+    beta_sw = qo_from_qsqrt2_i(FHALF, FQUART, F0, F0)
+    beta_sw_inv = qo_from_qsqrt2_i(Fraction(4, 1), Fraction(-2, 1), F0, F0)
+    p_plus_1 = qo_abs2(qo_inner(plus_2, t_ket_1))
+    A_plus_1 = qo_scale_frac(qo_add(QO_ONE, QO_INV_SQRT2), FHALF)
+    p_plus_sq = qo_mul(p_plus_1, p_plus_1)
+    A_plus_4 = qo_mul(qo_mul(A_plus_1, A_plus_1), qo_mul(A_plus_1, A_plus_1))
+    naive_jensen_reg_ok = (
+        qo_mul(beta_sw, beta_sw_inv) == QO_ONE
+        and p_plus_1 == beta_sw
+        and A_plus_1 == beta_sw
+        and p_plus_sq == qo_from_qsqrt2_i(Fraction(3, 8), Fraction(1, 4), F0, F0)
+        and A_plus_4 == qo_from_qsqrt2_i(Fraction(17, 64), Fraction(3, 16), F0, F0)
+        and qo_real_cmp(p_plus_sq, A_plus_4) > 0
+    )
+    exp_sep_ok = naive_jensen_reg_ok
+    beta_inv_pow = QO_ONE
+    for n_step in range(1, 97):
+        beta_inv_pow = qo_mul(beta_inv_pow, beta_sw_inv)
+        if n_step in (4, 8, 16, 32, 64, 96):
+            d_c = 1 << n_step
+            op2_n = Fraction(2 * (d_c - 1) * (d_c - 1), d_c * d_c)
+            lb_sq_sw = qo_scale_frac(beta_inv_pow, op2_n * op2_n)
+            m2_half_sq = qo_from_frac(fpow(op2_n, 4) * fpow(Fraction(4, 3), n_step))
+            if qo_real_cmp(qo_mul(lb_sq_sw, lb_sq_sw), m2_half_sq) <= 0:
+                exp_sep_ok = False
+            if n_step == 32 and qo_real_cmp(lb_sq_sw, qo_from_frac(Fraction(500, 1))) <= 0:
+                exp_sep_ok = False
+            if n_step == 64 and qo_real_cmp(lb_sq_sw, qo_from_frac(Fraction(100_000, 1))) <= 0:
+                exp_sep_ok = False
+            if n_step == 96 and qo_real_cmp(lb_sq_sw, qo_from_frac(Fraction(10_000_000, 1))) <= 0:
+                exp_sep_ok = False
+    check(
+        exp_sep_ok,
+        "sec2_thm3_stabilizer_weight_exp_separation_to_n96_and_n1_plus_jensen_regression",
+        category="tradeoff_probe",
+    )
+
+    U_cnot = [
+        [QO_ONE, QO_ZERO, QO_ZERO, QO_ZERO],
+        [QO_ZERO, QO_ZERO, QO_ZERO, QO_ONE],
+        [QO_ZERO, QO_ZERO, QO_ONE, QO_ZERO],
+        [QO_ZERO, QO_ONE, QO_ZERO, QO_ZERO],
+    ]
+    basis_ce_ok = True
+    half_id2 = [[qo_from_frac(FHALF), QO_ZERO], [QO_ZERO, qo_from_frac(FHALF)]]
+    for U_ce, want_frob_ce in ((U_cnot, FHALF), (U_iz, F1)):
+        A_ce = _extract_kraus_A(U_ce, 2, 2, x_in=0)
+        _, _, _, fr_ce = _gram_delta_from_kraus(A_ce)
+        if not qo_is_unitary(U_ce) or fr_ce != qo_from_frac(want_frob_ce):
+            basis_ce_ok = False
+        for b_ket in (e0_2, e1_2):
+            bp = _outer_ket_bra(b_ket)
+            if _kraus_apply_dm(A_ce, bp) != bp:
+                basis_ce_ok = False
+        if _kraus_apply_dm(A_ce, half_id2) != half_id2:
+            basis_ce_ok = False
+    check(basis_ce_ok, "sec2_thm3_negctrl_1design_basis_and_mixed_collapse_cnot_and_IZ")
+
+    A_cnot = _extract_kraus_A(U_cnot, 2, 2, x_in=0)
+    plus_p1 = _outer_ket_bra(plus_2)
+    rho_17_mix = _kraus_apply_dm(A_ent, half_id2)
+    rk_17m, d2_17m = dm_exact_rank2_trace_dist_sq(rho_17_mix, half_id2)
+    d_17_mix = Fraction(32, 289)
+    e0_p1 = _outer_ket_bra(e0_2)
+    rk_17p, d2_17p = dm_exact_rank2_trace_dist_sq(_kraus_apply_dm(A_ent, e0_p1), e0_p1)
+    d_17_pure0 = Fraction(64, 289)
+    lam_boundary_ok = (
+        rk_17m and d2_17m == qo_from_frac(d_17_mix * d_17_mix)
+        and rk_17p and d2_17p == qo_from_frac(d_17_pure0 * d_17_pure0)
+    )
+    for lam in (F0, FQUART, FHALF, Fraction(3, 4), F1):
+        rho_l_plus = [
+            [qo_add(qo_scale_frac(half_id2[i][j], F1 - lam), qo_scale_frac(plus_p1[i][j], lam)) for j in range(2)]
+            for i in range(2)
+        ]
+        rk_u, d2_u = dm_exact_rank2_trace_dist_sq(_kraus_apply_dm(A_cnot, rho_l_plus), rho_l_plus)
+        if (not rk_u) or d2_u != qo_from_frac(fdiv(lam * lam, Fraction(4, 1))):
+            lam_boundary_ok = False
+        rho_l_e0 = [
+            [qo_add(qo_scale_frac(half_id2[i][j], F1 - lam), qo_scale_frac(e0_p1[i][j], lam)) for j in range(2)]
+            for i in range(2)
+        ]
+        rk_nu, d2_nu = dm_exact_rank2_trace_dist_sq(_kraus_apply_dm(A_ent, rho_l_e0), rho_l_e0)
+        d_nu_exact = (F1 - lam) * d_17_mix + lam * d_17_pure0
+        if (not rk_nu) or d2_nu != qo_from_frac(d_nu_exact * d_nu_exact):
+            lam_boundary_ok = False
+        if lam * d_17_pure0 > d_nu_exact + (F1 - lam) * d_17_mix:
+            lam_boundary_ok = False
+    record_inner_witness(10)
+    check(lam_boundary_ok, "sec2_thm3_dqc1_bqucl_lambda_mixed_boundary_unital_and_nonunital_exact")
+
+    # ------------------------------------------------------------------
+    # 7. Theorem 4: Multi-Step Sequential Composition Across (H1)/(H2)/(H3),
+    #    Exact First-Lobe Tightness 0 < L*a <= pi/2 (L = 1..16), Periodic Turnover (L = 32),
+    #    Out-of-Lobe Pythagorean Counterexamples, & Large-Angle Endpoint Split (a > pi/4 => L = 1)
+    # ------------------------------------------------------------------
+    s_half = Fraction(21, 221)
+    c_half = Fraction(220, 221)
+    cos_th = c_half * c_half - s_half * s_half
+    sin_th = Fraction(2, 1) * s_half * c_half
+    eps_1 = s_half * s_half
+    check(cos_th * cos_th + sin_th * sin_th == F1, "sec2_thm4_pythagorean_21_220_221_exact_rotation")
+
+    U_pos = _build_ry_ctrl_unitary(cos_th, sin_th)
+    U_neg = _build_ry_ctrl_unitary(cos_th, -sin_th)
+    A_pos = _extract_kraus_A(U_pos, 2, 2, x_in=0)
+    A_pos_x1 = _extract_kraus_A(U_pos, 2, 2, x_in=1)
+    A_neg = _extract_kraus_A(U_neg, 2, 2, x_in=0)
+    check(qo_is_unitary(U_pos) and qo_is_unitary(U_neg), "sec2_thm4_step_unitaries_exact")
+
+    rk_x0, d2_x0 = dm_exact_rank2_trace_dist_sq(_kraus_apply_dm(A_pos, plus_p1), plus_p1)
+    rk_x1, d2_x1 = dm_exact_rank2_trace_dist_sq(_kraus_apply_dm(A_pos_x1, plus_p1), plus_p1)
+    yplus_plus = (
+        qo_from_frac(FHALF),
+        qo_from_frac(FHALF),
+        qo_scale_frac(QO_I, FHALF),
+        qo_scale_frac(QO_I, FHALF),
+    )
+    out_h3 = qo_mat_vec(U_pos, yplus_plus)
+    rho_c_h3 = [[QO_ZERO, QO_ZERO], [QO_ZERO, QO_ZERO]]
+    for w_b in (0, 1):
+        vec_w = (out_h3[2 * w_b], out_h3[2 * w_b + 1])
+        op_w = _outer_ket_bra(vec_w)
+        for rr in range(2):
+            for cc in range(2):
+                rho_c_h3[rr][cc] = qo_add(rho_c_h3[rr][cc], op_w[rr][cc])
+    rk_h3, d2_h3 = dm_exact_rank2_trace_dist_sq(rho_c_h3, plus_p1)
+    check(
+        rk_x0 and rk_x1
+        and d2_x0 == qo_from_frac(eps_1 * eps_1)
+        and d2_x1 == qo_from_frac(eps_1 * eps_1)
+        and rk_h3 and d2_h3 == qo_from_frac(eps_1)
+        and s_half > eps_1,
+        "sec2_thm4_h2_basis_restoration_vs_h3_yplus_phase_kickback_counterexample",
+    )
+
+    V_bar_1 = [
+        [qo_scale_frac(qo_add(U_pos[0][0], U_pos[1][1]), FHALF), qo_scale_frac(qo_add(U_pos[0][2], U_pos[1][3]), FHALF)],
+        [qo_scale_frac(qo_add(U_pos[2][0], U_pos[3][1]), FHALF), qo_scale_frac(qo_add(U_pos[2][2], U_pos[3][3]), FHALF)],
+    ]
+    comp_ok = True
+    comp_table = {}
+    id4 = [[QO_ONE if i == j else QO_ZERO for j in range(4)] for i in range(4)]
+    id2 = [[QO_ONE if i == j else QO_ZERO for j in range(2)] for i in range(2)]
+
+    for L_steps in (1, 2, 4, 8, 16, 32):
+        rho_fresh = plus_p1
+        rho_fresh_alt = plus_p1
+        for step_i in range(L_steps):
+            rho_fresh = _kraus_apply_dm(A_pos, rho_fresh)
+            rho_fresh_alt = _kraus_apply_dm(A_pos if (step_i & 1) == 0 else A_neg, rho_fresh_alt)
+        rk_f, d2_fresh = dm_exact_rank2_trace_dist_sq(rho_fresh, plus_p1)
+        rk_fa, d2_fresh_alt = dm_exact_rank2_trace_dist_sq(rho_fresh_alt, plus_p1)
+        want_d_fresh = fdiv(F1 - fpow(cos_th, L_steps), Fraction(2, 1))
+        if (
+            (not rk_f) or (not rk_fa)
+            or d2_fresh != qo_from_frac(want_d_fresh * want_d_fresh)
+            or d2_fresh_alt != d2_fresh
+            or not (want_d_fresh <= Fraction(L_steps, 1) * eps_1)
+        ):
+            comp_ok = False
+
+        U_pow = id4
+        U_alt = id4
+        V_bar_pow = id2
+        for step_i in range(L_steps):
+            U_pow = qo_mat_mul(U_pos, U_pow)
+            U_alt = qo_mat_mul(U_pos if (step_i & 1) == 0 else U_neg, U_alt)
+            V_bar_pow = qo_mat_mul(V_bar_1, V_bar_pow)
+
+        A_pow = _extract_kraus_A(U_pow, 2, 2, x_in=0)
+        _, _, G_pow, _ = _gram_delta_from_kraus(A_pow)
+        rk_r, d2_reuse = dm_exact_rank2_trace_dist_sq(_kraus_apply_dm(A_pow, plus_p1), plus_p1)
+        sl, cl = F0, F1
+        for _ in range(L_steps):
+            sl, cl = sl * c_half + cl * s_half, cl * c_half - sl * s_half
+        want_d_reuse = sl * sl
+        want_op2_reuse = sl * sl
+        abs_sl = -sl if sl < F0 else sl
+        diff_U = [[QO_ZERO] * 4 for _ in range(4)]
+        for rw in range(2):
+            for cw in range(2):
+                vb = V_bar_pow[rw][cw]
+                for rc in range(2):
+                    for cc in range(2):
+                        tgt = vb if rc == cc else QO_ZERO
+                        diff_U[rw * 2 + rc][cw * 2 + cc] = qo_sub(U_pow[rw * 2 + rc][cw * 2 + cc], tgt)
+        frob_U_normed = qo_scale_frac(qo_frob2(diff_U), FQUART)
+        c_half_L = fpow(c_half, L_steps)
+        want_frob_U_normed = F1 + c_half_L * c_half_L - Fraction(2, 1) * c_half_L * cl
+        hyb_frob_ub = Fraction(L_steps * L_steps, 1) * Fraction(3, 2) * eps_1
+        hyb_op_ub = Fraction(L_steps, 1) * Fraction(5, 4) * s_half
+
+        if (
+            (not rk_r)
+            or d2_reuse != qo_from_frac(want_d_reuse * want_d_reuse)
+            or G_pow[0][0] != qo_from_frac(want_op2_reuse)
+            or G_pow[1][1] != qo_from_frac(want_op2_reuse)
+            or G_pow[0][1] != QO_ZERO
+            or not (abs_sl <= hyb_op_ub)
+            or frob_U_normed != qo_from_frac(want_frob_U_normed)
+            or not (want_frob_U_normed <= hyb_frob_ub)
+        ):
+            comp_ok = False
+        if L_steps in (2, 4, 8, 16) and not (want_d_reuse > Fraction(L_steps, 1) * eps_1 >= want_d_fresh):
+            comp_ok = False
+        if L_steps in (1, 2, 4, 8, 16) and not (
+            Fraction(3, 4) * Fraction(L_steps * L_steps, 1) * eps_1 <= want_frob_U_normed <= hyb_frob_ub
+        ):
+            comp_ok = False
+        d_reuse_ppm = want_d_reuse.numerator * 1_000_000 // want_d_reuse.denominator
+        l_eps1_ppm = (Fraction(L_steps, 1) * eps_1).numerator * 1_000_000 // (Fraction(L_steps, 1) * eps_1).denominator
+        if L_steps == 16 and not (d_reuse_ppm == 997_684 and l_eps1_ppm == 144_468):
+            comp_ok = False
+        if L_steps == 32 and not (want_d_reuse < Fraction(32, 1) * eps_1 and d_reuse_ppm == 9_240 and l_eps1_ppm == 288_937):
+            comp_ok = False
+        fresh_coh_op2 = F1 - fpow(F1 - eps_1, L_steps)
+        if not (
+            fresh_coh_op2 <= Fraction(L_steps, 1) * eps_1
+            and fresh_coh_op2 <= Fraction(25, 16) * Fraction(L_steps * L_steps, 1) * eps_1
+        ):
+            comp_ok = False
+        if (L_steps & 1) == 0 and U_alt != id4:
+            comp_ok = False
+        comp_table[f"L{L_steps}"] = {
+            "D_fresh_ppm": want_d_fresh.numerator * 1_000_000 // want_d_fresh.denominator,
+            "L_eps1_ppm": l_eps1_ppm,
+            "D_reuse_ppm": d_reuse_ppm,
+            "frob_U_normed_ppm": want_frob_U_normed.numerator * 1_000_000 // want_frob_U_normed.denominator,
+            "alt_reuse_exact_id": (U_alt == id4),
+        }
+
+    all32_ok = True
+    sl_i, cl_i = F0, F1
+    ch_i = F1
+    ct_i = F1
+    for L_i in range(1, 33):
+        sl_i, cl_i = sl_i * c_half + cl_i * s_half, cl_i * c_half - sl_i * s_half
+        ch_i *= c_half
+        ct_i *= cos_th
+        dr_i = sl_i * sl_i
+        df_i = fdiv(F1 - ct_i, Fraction(2, 1))
+        fl2_i = F1 + ch_i * ch_i - Fraction(2, 1) * ch_i * cl_i
+        if 2 <= L_i <= 16 and not (dr_i > Fraction(L_i, 1) * eps_1 >= df_i):
+            all32_ok = False
+        if 1 <= L_i <= 16 and not (
+            Fraction(3, 4) * Fraction(L_i * L_i, 1) * eps_1 <= fl2_i <= Fraction(3, 2) * Fraction(L_i * L_i, 1) * eps_1
+        ):
+            all32_ok = False
+        if L_i == 32 and not (dr_i < Fraction(32, 1) * eps_1):
+            all32_ok = False
+
+    # Out-of-first-lobe Pythagorean counterexamples (k=20, L=63) and (k=50, L=157)
+    # PLUS large-angle endpoint split witness (a > pi/4 => L = 1, F_1^2 = sin^2(a) = eps_1)!
+    out_of_lobe_ok = True
+    ool_ratios_inv = []
+    for k_p, L_p in ((20, 63), (50, 157)):
+        sk_p = Fraction(2 * k_p, k_p * k_p + 1)
+        ck_p = Fraction(k_p * k_p - 1, k_p * k_p + 1)
+        eps_p = sk_p * sk_p
+        sl_p, cl_p = F0, F1
+        ch_p = F1
+        for _ in range(L_p):
+            sl_p, cl_p = sl_p * ck_p + cl_p * sk_p, cl_p * ck_p - sl_p * sk_p
+            ch_p *= ck_p
+        fl2_p = F1 + ch_p * ch_p - Fraction(2, 1) * ch_p * cl_p
+        l2e_p = Fraction(L_p * L_p, 1) * eps_p
+        if not (Fraction(6, 1) <= Fraction(L_p, 1) * sk_p <= Fraction(7, 1) and l2e_p > Fraction(38, 1)):
+            out_of_lobe_ok = False
+        ool_ratios_inv.append(l2e_p.numerator * fl2_p.denominator // (l2e_p.denominator * fl2_p.numerator))
+    if not (ool_ratios_inv[0] > 400 and ool_ratios_inv[1] > 2500 and ool_ratios_inv[1] > 5 * ool_ratios_inv[0]):
+        out_of_lobe_ok = False
+    # Large-angle endpoint split: sin(a) = 4/5 > 1/sqrt(2) (since 16/25 > 1/2) => a > pi/4 => L = 1,
+    # F_1^2 = 1 + cos^2(a) - 2*cos^2(a) = sin^2(a) = 16/25 == eps_1 >= (4/pi^2)*eps_1 (checked directly via 4x4 matrix)!
+    s_lg, c_lg = Fraction(4, 5), Fraction(3, 5)
+    U_lg = _build_ry_ctrl_unitary(c_lg * c_lg - s_lg * s_lg, Fraction(2, 1) * s_lg * c_lg)
+    Vb_lg = [
+        [qo_scale_frac(qo_add(U_lg[0][0], U_lg[1][1]), FHALF), qo_scale_frac(qo_add(U_lg[0][2], U_lg[1][3]), FHALF)],
+        [qo_scale_frac(qo_add(U_lg[2][0], U_lg[3][1]), FHALF), qo_scale_frac(qo_add(U_lg[2][2], U_lg[3][3]), FHALF)],
+    ]
+    diff_lg = [
+        [
+            qo_sub(U_lg[rw * 2 + rc][cw * 2 + cc], Vb_lg[rw][cw] if rc == cc else QO_ZERO)
+            for cw in range(2) for cc in range(2)
+        ]
+        for rw in range(2) for rc in range(2)
+    ]
+    frob_lg = qo_scale_frac(qo_frob2(diff_lg), FQUART)
+    lg_endpoint_ok = (
+        qo_is_unitary(U_lg)
+        and s_lg * s_lg > FHALF
+        and frob_lg == qo_from_frac(s_lg * s_lg)
+    )
+
+    record_inner_witness(6 * 4 + 3 + 32 + 2 + 1)
+    check(
+        comp_ok and all32_ok and out_of_lobe_ok and lg_endpoint_ok,
+        "sec2_thm4_multistep_composition_all32_first_lobe_turnover_ool_and_endpoint",
+    )
+
+    # ------------------------------------------------------------------
+    # 8. Theorem 5: Classical-Basis vs. Maximally-Mixed Marginal vs. Superposition Trichotomy
+    #    on 1+2 and 1+3 qubit non-factorizable circuits in Q(zeta_8)
+    # ------------------------------------------------------------------
     V_I = [[QO_ONE, QO_ZERO], [QO_ZERO, QO_ONE]]
     V_HTH = [[p_pw, p_mw], [p_mw, p_pw]]
     V_X = [[QO_ZERO, QO_ONE], [QO_ONE, QO_ZERO]]
     V_MI = [[QO_MONE, QO_ZERO], [QO_ZERO, QO_MONE]]
     check(
         qo_is_unitary(V_HTH) and qo_is_unitary(V_X) and qo_is_unitary(V_MI),
-        "sec2_thm2_1q_gate_templates_unitary",
+        "sec2_thm5_1q_gate_templates_unitary",
     )
 
-    # Verify exact stabilizer Renyi-2 magic of HTH|0>: 2^{-M_2} == 3/4 (vs 1 for |0>)!
     psi_hth = (p_pw, p_mw)
     pauli_mats = (
         V_I,
@@ -1660,49 +2776,45 @@ def run_module_1_catalyst_rigidity():
         ex2 = qo_abs2(ex)
         m2_inv_sum = qo_add(m2_inv_sum, qo_mul(ex2, ex2))
     m2_inv_hth = qo_scale_frac(m2_inv_sum, FHALF)
-    check(m2_inv_hth == qo_from_frac(Fraction(3, 4)), "sec2_thm2_hth_state_exact_renyi2_magic_3_4")
+    check(m2_inv_hth == qo_from_frac(Fraction(3, 4)), "sec2_thm5_hth_state_exact_renyi2_magic_3_4")
 
-    # 3 regimes x 2 widths (1+2 and 1+3 qubits)
     trichotomy_summary = {}
     regime_specs = (
         (
             "clifford_vs_T_magic",
             V_HTH,
-            qo_from_qsqrt2_i(Fraction(6, 8), Fraction(1, 8), F0, F0),   # purity = (6 + sqrt(2))/8
-            qo_from_qsqrt2_i(Fraction(3, 4), Fraction(1, 8), F0, F0),   # fid = 3/4 + sqrt(2)/8
-            qo_from_qsqrt2_i(Fraction(2, 16), Fraction(-1, 16), F0, F0),  # D^2 = (2 - sqrt(2))/16
+            qo_from_qsqrt2_i(Fraction(6, 8), Fraction(1, 8), F0, F0),
+            qo_from_qsqrt2_i(Fraction(3, 4), Fraction(1, 8), F0, F0),
+            qo_from_qsqrt2_i(Fraction(2, 16), Fraction(-1, 16), F0, F0),
         ),
         (
             "bitflip_X",
             V_X,
             qo_from_frac(FHALF),
             qo_from_frac(FHALF),
-            qo_from_frac(FQUART),  # D = 1/2
+            qo_from_frac(FQUART),
         ),
         (
             "pure_phase_kickback",
             V_MI,
             QO_ONE,
             QO_ZERO,
-            QO_ONE,  # D = 1 (orthogonal destruction!)
+            QO_ONE,
         ),
     )
 
     for m_cat in (2, 3):
         d_c = 1 << m_cat
-        # |+^m> over Q(zeta_8): amplitude (1/2) for m=2, (1/(2*sqrt(2))) for m=3
         amp_plus = qo_from_frac(FHALF) if m_cat == 2 else qo_scale_frac(QO_INV_SQRT2, FHALF)
         plus_sv = tuple([amp_plus] * d_c)
         plus_proj = _outer_ket_bra(plus_sv)
         inv_dc = Fraction(1, d_c)
 
         for r_name, V_alt, want_pur, want_fid, want_d2 in regime_specs:
-            # f(tau) = popcount(tau) mod 2 (balanced on {0,1}^m)
             v_list = [V_alt if (t.bit_count() & 1) else V_I for t in range(d_c)]
             U_bd = _block_diag_unitary_from_vlist(v_list)
             A_bd = _extract_kraus_A(U_bd, 2, d_c, x_in=0)
 
-            # (i) Computational-basis catalysts: EXACT D = 0 on ALL 2^m basis states!
             basis_exact = True
             for t in range(d_c):
                 et = tuple(QO_ONE if j == t else QO_ZERO for j in range(d_c))
@@ -1710,8 +2822,6 @@ def run_module_1_catalyst_rigidity():
                 if rho_t != _outer_ket_bra(et):
                     basis_exact = False
 
-            # (ii) Maximally mixed catalyst marginal rho_C = I / 2^m:
-            #      E_C(I / d_c) = (1/d_c) sum_a A_a A_a^dagger == I / d_c (EXACT D = 0!)
             rho_mix_out = [[QO_ZERO] * d_c for _ in range(d_c)]
             for Aa in A_bd:
                 AAd = qo_mat_mul(Aa, qo_mat_dagger(Aa))
@@ -1722,7 +2832,6 @@ def run_module_1_catalyst_rigidity():
                 rho_mix_out[r][c] == (qo_from_frac(inv_dc) if r == c else QO_ZERO)
                 for r in range(d_c) for c in range(d_c)
             )
-            # Also compute uncontrolled work-channel output rho_W = (1/d_c) sum_t V_t |0><0| V_t^dagger
             rho_w_mix = [[QO_ZERO, QO_ZERO], [QO_ZERO, QO_ZERO]]
             for t in range(d_c):
                 wt = (v_list[t][0][0], v_list[t][1][0])
@@ -1734,7 +2843,6 @@ def run_module_1_catalyst_rigidity():
                         )
             w_pur_mix = dm_purity_qo(rho_w_mix)
 
-            # (iii) Superposed catalyst |+^m>: exact trace-distance blowup!
             rho_plus = _reduced_cat_dm_from_kraus(A_bd, plus_sv)
             pur_plus = dm_purity_qo(rho_plus)
             fid_plus = dm_pure_fidelity_qo(rho_plus, plus_sv)
@@ -1744,17 +2852,26 @@ def run_module_1_catalyst_rigidity():
                 qo_is_unitary(U_bd) and basis_exact and mixed_marg_exact
                 and rk2_p and pur_plus == want_pur and fid_plus == want_fid and d2_plus == want_d2
                 and w_pur_mix == want_pur,
-                f"sec2_thm2_trichotomy_1plus{m_cat}q_{r_name}",
+                f"sec2_thm5_trichotomy_1plus{m_cat}q_{r_name}",
             )
             trichotomy_summary[f"1+{m_cat}q_{r_name}"] = (
                 str(d2_plus[0]), str(d2_plus[1]), str(pur_plus[0]), str(pur_plus[1])
             )
         record_inner_witness(3 * (d_c + 2))
 
-    records.append(f"RIG:{rigidity_table}|TRICH:{trichotomy_summary}")
+    records.append(
+        f"RIG:{rigidity_table}|DC:{finite_dc_table}|SEPS:{small_eps_ratios}"
+        f"|MAG:{magic_sep_summary}|COMP:{comp_table}|TRICH:{trichotomy_summary}"
+    )
     return {
         "rigidity_1to3q_eps_table": rigidity_table,
         "nonblock_entangling_eta_max": "64/289",
+        "u_25_16_exact_ratio": "25/16",
+        "u_89_1plus1q_ratio": "1599/1024",
+        "small_eps_pell_ratios": small_eps_ratios,
+        "finite_dc_bounds": finite_dc_table,
+        "magic_projector_sep": magic_sep_summary,
+        "multistep_composition": comp_table,
         "hth_renyi2_magic_inv": "3/4",
         "trichotomy_summary": trichotomy_summary,
         "digest": sha256("|".join(records).encode("utf-8")).hexdigest()[:16],
@@ -2153,11 +3270,20 @@ def run_module_2_coherent_catalytic_dft():
         pur_b2_ps = dm_purity_qo(rho_b2_ps)
         fid_b2_ps = dm_pure_fidelity_qo(rho_b2_ps, beta_sv)
 
-        # Verify exact Tier-1 purity formula Tr(rho_T^2) = sum_{a,a'} p_a p_{a'} |<psi_T|S_{a'-a}|psi_T>|^2!
-        # Since p_a = |alpha_a|^2 = 1/4 for all 4 inputs and beta_sv has 4 basis catalysts in cat_vecs:
+        # Verify BOTH exact Tier-1 formulas independently:
+        #   Tr(rho_T^2)      = sum_{a,a'} p_a p_{a'} |<psi_T|S_{a'-a}|psi_T>|^2
+        #   F(rho_T, |psi_T>) = sum_a p_a |<psi_T|S_a|psi_T>|^2
         tier1_formula_pur = QO_ZERO
+        tier1_formula_fid = QO_ZERO
         for ix1 in range(4):
             p_a1 = qo_abs2(alpha_sv[ix1])
+            ov_f = QO_ZERO
+            for ic1, tv1 in enumerate(cat_vecs):
+                tv1_sh_f = tuple((tv1[j] + true_dfts[ix1][j]) % p_mod for j in range(N_pt))
+                ic2_f = cat_idx.get(tv1_sh_f)
+                if ic2_f is not None:
+                    ov_f = qo_add(ov_f, qo_mul(qo_conj(beta_sv[ic2_f]), beta_sv[ic1]))
+            tier1_formula_fid = qo_add(tier1_formula_fid, qo_mul(p_a1, qo_abs2(ov_f)))
             for ix2 in range(4):
                 p_a2 = qo_abs2(alpha_sv[ix2])
                 da = tuple((true_dfts[ix2][j] - true_dfts[ix1][j]) % p_mod for j in range(N_pt))
@@ -2184,6 +3310,7 @@ def run_module_2_coherent_catalytic_dft():
             stream_ok and fid_mid == QO_ONE and pur_mid == QO_ONE and kick_ok
             and fid_leak_a == want_la_f and pur_leak_a == want_la_p
             and tier1_formula_pur == pur_leak_a
+            and tier1_formula_fid == fid_leak_a
             and qo_real_cmp(pur_b2_un, QO_ONE) < 0 and qo_real_cmp(fid_b2_un, QO_ONE) < 0
             and fid_b2_ps == want_b2_f and pur_b2_ps == want_b2_p,
             f"sec3_cdft_coherent_cdft_n{N_pt}_f{p_mod}_clean_fid1_vs_pinned_leakA_and_tier3_4x4_support",
@@ -3252,7 +4379,10 @@ def run_module_3_twoprime_m6_v48_treeeval():
     N_a2b1 = binom_int(250, 11)
     bf_cubic = binom_int(d_a2b1 + 3, 3)
     check(
-        d_a2b1 == 2604126 and N_a2b1 > bf_cubic,
+        d_a2b1 == 2604126
+        and N_a2b1 == 4778297805535254000
+        and bf_cubic == 2943308137555883504
+        and N_a2b1 > bf_cubic,
         "sec4_m6_grolmusz_a2b1_n250_beats_prime_cubic_bound_exact",
     )
 
@@ -3725,6 +4855,7 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
     exh_best_d = None
     exh_best_params = None
     tie_count = 0
+    pair_rows = []
     for a_e in range(1, a_max):
         for b_e in range(1, b_max):
             d_deg = max((1 << a_e) - 1, int_pow(3, b_e) - 1)
@@ -3734,6 +4865,7 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
             w_m1 = (1 << a_e) * int_pow(3, b_e) - 1
             n_req = _min_n_for_binom_ge(w_m1, target_N)
             _, d_cur = grolmusz_m6_dim_and_N(n_req, a_e, b_e)
+            pair_rows.append((a_e, b_e, d_deg, w_m1, n_req, d_cur, d_cur.bit_length()))
             if exh_best_d is None or d_cur < exh_best_d:
                 exh_best_d = d_cur
                 exh_best_params = (a_e, b_e, n_req)
@@ -3749,7 +4881,7 @@ def prove_exact_m6_global_min_dim_for_N(target_N):
     tail_lb_c1 = binom_int(n_lb, d_stop)
     d_mid = (n_lb // 2) + 1
     tail_lb_c2 = binom_int(2 * d_mid + 1, d_mid)
-    return best_d, best_params, d_stop, min(tail_lb_c1, tail_lb_c2), checked_pairs, tie_count
+    return best_d, best_params, d_stop, tail_lb_c1, tail_lb_c2, checked_pairs, tie_count, tuple(pair_rows)
 
 
 def build_crt_sum_m30_mv(use_full_72=True):
@@ -3873,20 +5005,6 @@ def _v960_read(tape_blocks, sigma, slot_t):
 
 def _v960_write(tape_blocks, sigma, slot_t, x, y):
     tape_blocks[slot_t] = phi_v960_enc(x, y) ^ sigma
-
-
-def _f31_eval_exp_from_pairs(mv, pairs, u_override=None):
-    psis = [psi_v960(x, y) for (x, y) in pairs]
-    N = mv["N"]
-    U_nz = mv["U_nz"] if u_override is None else u_override
-    ptab = POW31_TAB
-    out = [0] * N
-    for i in range(N):
-        acc = 1
-        for l, e in U_nz[i]:
-            acc = (acc * ptab[psis[l]][e]) % 31
-        out[i] = acc
-    return out
 
 
 def _mv30_f_node(tag, i, j, N):
@@ -4183,21 +5301,36 @@ def run_module_4_threeprime_m30_v960_treeeval():
     #      specified positive-exponent binomial 2-prime m=6 Grolmusz family (104 bits) by 43 bits (ratio 7,794,015,631,783).
     N_x, d_x = grolmusz_m30_dim_and_N(720, 3, 2, 1)
     bf7_x = binom_int(d_x + 7, 7)
-    d6_opt, d6_params, d6_stop, d6_tail_lb, d6_checked, d6_ties = prove_exact_m6_global_min_dim_for_N(N_x)
+    d6_opt, d6_params, d6_stop, d6_tail1, d6_tail2, d6_checked, d6_ties, d6_rows = (
+        prove_exact_m6_global_min_dim_for_N(N_x)
+    )
+    want_8pairs = (
+        (1, 1, 2, 5, 28743476061982458201546753327576798572379775, 288),
+        (1, 2, 8, 17, 32776588412982, 344),
+        (2, 1, 3, 11, 180251618828500190686, 200),
+        (2, 2, 8, 35, 19598451, 179),
+        (3, 1, 7, 23, 21456833736, 228),
+        (3, 2, 8, 71, 29331, 104),
+        (4, 1, 15, 47, 696827, 251),
+        (4, 2, 15, 143, 1795, 122),
+    )
+    got_8pairs = tuple((a_e, b_e, dd, wm1, nr, db) for (a_e, b_e, dd, wm1, nr, _, db) in d6_rows)
     check(
         N_x > bf7_x
         and N_x.bit_length() == 715
         and d_x == 1741955300791568011 and d_x.bit_length() == 61
         and bf7_x.bit_length() == 412
         and (N_x.bit_length() - bf7_x.bit_length()) == 303
-        and d6_tail_lb > d6_opt
+        and d6_tail1 > d6_opt and d6_tail1.bit_length() == 108
+        and d6_tail2 > d6_opt and d6_tail2.bit_length() == 712
         and d6_opt == 13576826844238082181137388943651 and d6_opt.bit_length() == 104
         and (d6_opt.bit_length() - d_x.bit_length()) == 43
         and (d6_opt // d_x) == 7794015631783
         and d6_params == (3, 2, 29331)
         and d6_stop == 16
         and d6_checked == 8
-        and d6_ties == 1,
+        and d6_ties == 1
+        and got_8pairs == want_8pairs,
         "sec4_m30_exact_global_crossover_m30_pinned_vs_bf7_and_specified_m6_family_unique",
     )
 
@@ -4528,31 +5661,6 @@ def build_crt_sum_m6_mv():
     return {"m": 6, "p": 7, "N": 12, "d": 5, "U_nz": tuple(U_nz), "V_mat": tuple(V_mat)}
 
 
-def _f7_eval_exp_pairs(mv, pairs, require_x_nonzero=False):
-    """Evaluate e[i] = prod_l chi(pairs[l])^{u_i[l]} mod 7.
-    When require_x_nonzero=True (raw-core negative control), uses X directly -> returns 0 if X==0!"""
-    if require_x_nonzero:
-        psis = [x for (x, _) in pairs]
-    else:
-        psis = [psi_v48(x, y) for (x, y) in pairs]
-    N = mv["N"]
-    U_nz = mv["U_nz"]
-    out = [0] * N
-    for i in range(N):
-        acc = 1
-        for l, e in U_nz[i]:
-            b = psis[l]
-            if e == 1:
-                acc = (acc * b) % 7
-            elif e == 3:
-                acc = (acc * b * b * b) % 7
-            else:
-                b2 = (b * b) % 7
-                acc = (acc * b2 * b2) % 7
-        out[i] = acc
-    return out
-
-
 def _mv_f_small(tag, i, j, N):
     return (i * i + 3 * i * j + 5 * j + tag * 7 + (i ^ j)) % N
 
@@ -4584,10 +5692,6 @@ def _mv6_mul_node_reused_3reg(
     d = mv["d"]
     N = mv["N"]
     V_mat = mv["V_mat"]
-
-    def _read_reg(idx):
-        slots = reg_slots[idx]
-        return [phi_v48_dec(tape_blocks[t] ^ sigma) for t in slots]
 
     def _get_pair(idx, l):
         return phi_v48_dec(tape_blocks[reg_slots[idx][l]] ^ sigma)
@@ -4725,9 +5829,6 @@ def _mv30_mul_node_reused_3reg(
     N = mv["N"]
     V_mat = mv["V_mat"]
 
-    def _read_reg(idx):
-        return [_v960_read(tape_blocks, sigma, t) for t in reg_slots[idx]]
-
     def _get_pair(idx, l):
         return _v960_read(tape_blocks, sigma, reg_slots[idx][l])
 
@@ -4850,42 +5951,6 @@ def _mv30_mul_node_reused_3reg(
 
     _snake_pass(_act_unlam)
     return lam_reg[0]
-
-
-def _decode_mv6_output_parity(mv, out_pairs):
-    """Genuine output-register Boolean oracle reading ONLY out_pairs == [(gamma^{v_z[l]}, 0)]."""
-    if any(y != 0 or x == 0 for (x, y) in out_pairs):
-        return 0
-    e_vec = _f7_eval_exp_pairs(mv, out_pairs, require_x_nonzero=True)
-    hits = []
-    for i, ei in enumerate(e_vec):
-        pv = (DEC7_C[0] + DEC7_C[1] * ei + DEC7_C[2] * ei * ei + DEC7_C[3] * ei * ei * ei) % 7
-        if pv == 1:
-            hits.append(i)
-    if len(hits) != 1:
-        return 0
-    z = hits[0]
-    for l in range(mv["d"]):
-        if out_pairs[l][0] != GAMMA7_POW[mv["V_mat"][z][l]]:
-            return 0
-    return z & 1
-
-
-def _decode_mv30_output_parity(mv, out_pairs):
-    if any(y != 0 or x == 0 for (x, y) in out_pairs):
-        return 0
-    e_vec = _f31_eval_exp_from_pairs(mv, out_pairs)
-    hits = []
-    for i, ei in enumerate(e_vec):
-        if _poly_eval_mod_p(DEC31_C, ei, 31) == 1:
-            hits.append(i)
-    if len(hits) != 1:
-        return 0
-    z = hits[0]
-    for l in range(mv["d"]):
-        if out_pairs[l][0] != GAMMA31_POW[mv["V_mat"][z][l]]:
-            return 0
-    return z & 1
 
 
 def _base_q_digits_needed(N, q):
@@ -6026,7 +7091,2434 @@ def run_module_5_3reg_reuse_and_coherent_qcspace():
 
 
 # ===========================================================================
-# MODULE 6 (SECTION 6): RANDOMIZED-VS-QUANTUM WILLIAMS-BEN DANIEL WEDGE,
+# MODULE 6 (SECTIONS 4-5): GENERAL-r SQUARE-FREE ANTIPODAL CATALYSIS,
+#            UNIVERSAL 1-BIT MSB & OPTIMAL c_q-BIT SUBGROUPS, LIVE r = 4
+#            (m = 210, q = 211, V_44520), & 4-PRIME GLOBAL CROSSOVER
+# ===========================================================================
+
+def crt_idempotents_squarefree(primes):
+    """Exact CRT idempotents e_1, ..., e_r mod m = prod p_j satisfying e_j == delta_{jk} mod p_k."""
+    m = 1
+    for p in primes:
+        m *= p
+    idems = []
+    for p in primes:
+        other = m // p
+        inv_o = mod_inv_coprime(other, p)
+        idems.append((other * inv_o) % m)
+    return m, tuple(idems)
+
+
+def canonical_sm_set(primes):
+    """Exact canonical Grolmusz target set S_m of size 2^r - 1 for square-free m = prod p_j."""
+    m, idems = crt_idempotents_squarefree(primes)
+    r = len(primes)
+    sm = []
+    for mask in range(1, 1 << r):
+        s = 0
+        for j in range(r):
+            if (mask >> j) & 1:
+                s += idems[j]
+        sm.append(s % m)
+    return m, idems, frozenset(sm)
+
+
+def build_general_fq_decoder(primes, q, gamma):
+    """Build exact normalized degree-(2^r - 1) decoder P_m(X) in F_q[X]:
+    P_m(1) = 1 and P_m(gamma^s) = 0 for all s in S_m."""
+    m, idems, sm = canonical_sm_set(primes)
+    gpow = tuple(mod_pow(gamma, k, q) for k in range(m))
+    poly = [1]
+    for s in sorted(sm):
+        rt = gpow[s]
+        poly = _poly_mul_mod_p(poly, [(-rt) % q, 1], q)
+    v1 = _poly_eval_mod_p(poly, 1, q)
+    inv_v1 = mod_inv_prime(v1, q)
+    coeffs = tuple((c * inv_v1) % q for c in poly)
+    return m, idems, sm, gpow, coeffs
+
+
+def grolmusz_general_poly(k, primes, exps, m, idems):
+    """Exact Grolmusz CRT-Lucas polynomial F_{a_1..a_r}(k) = 1 - sum_j e_j C(k, p_j^{a_j}-1) mod m."""
+    acc = 1
+    for p, a, ej in zip(primes, exps, idems):
+        deg = int_pow(p, a) - 1
+        acc -= ej * (binom_int(k, deg) % p)
+    return acc % m
+
+
+def grolmusz_general_dim_and_N(n, primes, exps):
+    w = 1
+    d_set = {0}
+    for p, a in zip(primes, exps):
+        pa = int_pow(p, a)
+        w *= pa
+        d_set.add(pa - 1)
+    N_val = binom_int(n, w - 1)
+    d_val = sum(binom_int(n, r_deg) for r_deg in d_set)
+    return N_val, d_val, w
+
+
+def prove_exact_specified_grolmusz_global_min(target_N, primes):
+    """Exact global minimum dimension over the specified positive-exponent binomial Grolmusz family
+    for distinct primes (p_1, ..., p_r) with a_j >= 1 and N(n', a) = C(n', prod p_j^{a_j} - 1) >= target_N,
+    with rigorous two-branch tail certification and independent tie counting."""
+    r = len(primes)
+    n_lb = ilog2_ceil(target_N)
+    best_d = None
+    best_params = None
+
+    def _seed_rec(idx, cur_exps, cur_w):
+        nonlocal best_d, best_params
+        if idx == r:
+            if cur_w - 1 > n_lb:
+                return
+            nr = _min_n_for_binom_ge(cur_w - 1, target_N)
+            _, dc, _ = grolmusz_general_dim_and_N(nr, primes, cur_exps)
+            if best_d is None or dc < best_d:
+                best_d = dc
+                best_params = tuple(cur_exps) + (nr,)
+            return
+        p = primes[idx]
+        a = 1
+        while True:
+            pa = int_pow(p, a)
+            if pa > 64 or cur_w * pa > max(n_lb, 256):
+                break
+            _seed_rec(idx + 1, cur_exps + [a], cur_w * pa)
+            a += 1
+
+    _seed_rec(0, [], 1)
+    if best_d is None:
+        base_exps = tuple(1 for _ in range(r))
+        w0 = 1
+        for p in primes:
+            w0 *= p
+        nr0 = _min_n_for_binom_ge(w0 - 1, target_N)
+        _, best_d, _ = grolmusz_general_dim_and_N(nr0, primes, base_exps)
+        best_params = base_exps + (nr0,)
+
+    d_stop = 1
+    while binom_int(max(n_lb, 2 * d_stop + 1), d_stop) <= best_d:
+        d_stop += 1
+
+    max_exps = []
+    for p in primes:
+        a_lim = 1
+        while int_pow(p, a_lim) - 1 < d_stop:
+            a_lim += 1
+        max_exps.append(a_lim)
+
+    checked = 0
+    ex_best_d = None
+    ex_best_params = None
+    tie_count = 0
+
+    def _exhaust_rec(idx, cur_exps, cur_dmax, cur_w):
+        nonlocal ex_best_d, ex_best_params, tie_count, checked
+        if idx == r:
+            if cur_dmax >= d_stop:
+                return
+            checked += 1
+            nr = _min_n_for_binom_ge(cur_w - 1, target_N)
+            _, dc, _ = grolmusz_general_dim_and_N(nr, primes, cur_exps)
+            if ex_best_d is None or dc < ex_best_d:
+                ex_best_d = dc
+                ex_best_params = tuple(cur_exps) + (nr,)
+                tie_count = 1
+            elif dc == ex_best_d:
+                tie_count += 1
+            return
+        p = primes[idx]
+        for a in range(1, max_exps[idx]):
+            pa = int_pow(p, a)
+            _exhaust_rec(idx + 1, cur_exps + [a], max(cur_dmax, pa - 1), cur_w * pa)
+
+    _exhaust_rec(0, [], 0, 1)
+    if ex_best_d is None or ex_best_d > best_d:
+        raise RuntimeError("TAIL_BOX_MISSED_SEED")
+
+    tail_c1 = binom_int(n_lb, d_stop)
+    d_mid = (n_lb // 2) + 1
+    tail_c2 = binom_int(2 * d_mid + 1, d_mid)
+    return ex_best_d, ex_best_params, d_stop, tail_c1, tail_c2, checked, tie_count
+
+
+def build_crt_sum_general_mv(primes, block_sizes, use_extra_row=False):
+    """Construct compact exact S_m-MV family for any square-free m = prod p_j via CRT idempotents."""
+    m, idems = crt_idempotents_squarefree(primes)
+    u_blocks = []
+    v_blocks = []
+    for p, kj in zip(primes, block_sizes):
+        us = []
+        vs = []
+        for i in range(kj):
+            us.append(tuple(0 if c == i else 1 for c in range(kj)))
+            vs.append(tuple(1 if c == i else 0 for c in range(kj)))
+        if use_extra_row:
+            if kj != p:
+                raise ValueError("EXTRA_ROW_REQUIRES_KJ_EQ_P")
+            us.append(tuple(1 for _ in range(kj)))
+            vs.append(tuple(p - 1 for _ in range(kj)))
+        u_blocks.append(tuple(us))
+        v_blocks.append(tuple(vs))
+
+    d_tot = sum(block_sizes)
+    U_nz = []
+    V_mat = []
+
+    def _prod_rec(idx, u_acc, v_acc):
+        if idx == len(primes):
+            U_nz.append(tuple((l, c) for l, c in enumerate(u_acc) if c != 0))
+            V_mat.append(tuple(v_acc))
+            return
+        ej = idems[idx]
+        for u_b, v_b in zip(u_blocks[idx], v_blocks[idx]):
+            _prod_rec(
+                idx + 1,
+                u_acc + [(ej * c) % m for c in u_b],
+                v_acc + list(v_b),
+            )
+
+    _prod_rec(0, [], [])
+    is_bin_v = all(val in (0, 1) for row in V_mat for val in row)
+    v_ones = tuple(
+        tuple(z for z in range(len(V_mat)) if V_mat[z][l] == 1)
+        for l in range(d_tot)
+    ) if is_bin_v else None
+    return {
+        "m": m,
+        "primes": tuple(primes),
+        "N": len(V_mat),
+        "d": d_tot,
+        "U_nz": tuple(U_nz),
+        "V_mat": tuple(V_mat),
+        "V_ones": v_ones,
+        "is_binary_v": is_bin_v,
+    }
+
+
+class ReversibleGateTracer:
+    """Macroscopic schedule-descriptor invariance tracer:
+    hashes every explicitly emitted (op_code, wires_bytes) descriptor into a rolling SHA-256
+    digest and counts recorded descriptors. Certifies branch-independent macroscopic descriptor
+    schedules across tested runs; does NOT trace CPython opcodes or certify complete bit-level
+    elementary reversible gate compilation (kept explicitly OPEN under Obligations O1-O4)."""
+
+    def __init__(self):
+        self._h = sha256()
+        self.counts = {}
+        self.total_gates = 0
+
+    def emit(self, op_code, wires_bytes):
+        self._h.update(op_code)
+        self._h.update(wires_bytes)
+        self.counts[op_code] = self.counts.get(op_code, 0) + 1
+        self.total_gates += 1
+
+    def digest(self):
+        return self._h.hexdigest()
+
+
+class GeneralCatalyticMVEngine:
+    """Unified parameterized General-(r, m, q) Equivariant V_{q^2-1} 3-Register Catalytic Engine
+    supporting both the Universal 1-Bit MSB Mask (K = 2R, 1 mask bit) and the Optimal c_q-Bit
+    Subgroup M_q, fixed-stored-mask active-set invariance, zero-clean-target U_root_rev, and
+    branchless traced oblivious scans with reverse active-count & mask-count uncomputation."""
+
+    def __init__(self, primes, q, gamma, mv, mask_mode="msb1"):
+        self.primes = tuple(primes)
+        self.r = len(self.primes)
+        self.q = q
+        self.gamma = gamma
+        self.mv = mv
+        self.mask_mode = mask_mode
+        self.m, self.idems, self.sm, self.gpow, self.dec_c = build_general_fq_decoder(
+            self.primes, q, gamma
+        )
+        self.deg_r = (1 << self.r) - 1
+        self.terms_r = 1 << self.r
+        self.wrap_alpha = self.m - self.deg_r
+        self.branch_factor = 5 * (1 << (2 * self.r))
+        self.inv_q = tuple(0 if a == 0 else mod_inv_prime(a, q) for a in range(q))
+        self.vq_size = q * q - 1
+        self.w_q = ilog2_ceil(self.vq_size)
+        self.W_q = 1 << self.w_q
+        self.s_q = ctz_int(self.vq_size)
+        self.c_q = self.w_q - self.s_q
+        self.u_q = self.vq_size >> self.s_q
+        self.msb_mask = 1 << (self.w_q - 1)
+        d_mv = mv["d"]
+        u_dense = []
+        for row in mv["U_nz"]:
+            arr = [0] * d_mv
+            for l, e in row:
+                arr[l] = e
+            u_dense.append(tuple(arr))
+        self.u_dense = tuple(u_dense)
+        self.exp_bits = ilog2_ceil(self.m)
+
+        # Precompute V_{q^2-1} lookup tables (used in M6 and M7 height-2 paths incl. Witness B';
+        # Witness A's scalar-streaming loop bypasses psi_tab/exp_tab while reading u_dense and V_mat).
+        inv_q = self.inv_q
+        self.dec_x = tuple((v + 1) // q for v in range(self.vq_size))
+        self.dec_y = tuple((v + 1) % q for v in range(self.vq_size))
+        self.psi_tab = tuple(
+            self.dec_x[v] if self.dec_x[v] != 0 else inv_q[self.dec_y[v]]
+            for v in range(self.vq_size)
+        )
+        needed_exps = sorted({e for row in mv["U_nz"] for (_, e) in row})
+        self.exp_tab = {0: (1,) * q}
+        for e in needed_exps:
+            self.exp_tab[e] = tuple(mod_pow(b, e, q) for b in range(q))
+
+    def required_blocks(self, r_needed):
+        """Sufficient block count K_sufficient guaranteeing >= r_needed active slots."""
+        if self.mask_mode == "msb1":
+            return 2 * r_needed
+        return ceil_div_int(self.W_q * r_needed, self.vq_size)
+
+    def candidate_masks(self):
+        if self.mask_mode == "msb1":
+            return (0, self.msb_mask)
+        return tuple(h << self.s_q for h in range(1 << self.c_q))
+
+    def find_mask(self, tape_blocks, r_needed):
+        """Canonical lexicographically first mask sigma with >= r_needed active blocks."""
+        vq_size = self.vq_size
+        for sig in self.candidate_masks():
+            cnt = 0
+            for b in tape_blocks:
+                if (b ^ sig) < vq_size:
+                    cnt += 1
+            if cnt >= r_needed:
+                return sig
+        raise RuntimeError("GENERAL_VQ_PIGEONHOLE_FAILED")
+
+    def oblivious_find_mask_traced(self, tape_blocks, r_needed, tracer=None, fine_trace=False):
+        """Branchless fixed-schedule oblivious mask selection with reverse count uncomputation."""
+        vq_size = self.vq_size
+        masks = self.candidate_masks()
+        K = len(tape_blocks)
+        found = 0
+        chosen = 0
+        mask_hist = [0] * len(masks)
+        for m_idx, sig in enumerate(masks):
+            cnt = 0
+            for t in range(K):
+                act_f = 1 if (tape_blocks[t] ^ sig) < vq_size else 0
+                cnt += act_f
+                if tracer is not None and fine_trace:
+                    wb = bytes((m_idx, t))
+                    tracer.emit(b"CMP_LT_XOR", wb)
+                    tracer.emit(b"CTRL_INC", wb)
+                    tracer.emit(b"UN_CMP_LT_XOR", wb)
+            pass_f = 1 if cnt >= r_needed else 0
+            take_f = (1 - found) & pass_f
+            chosen ^= take_f * sig
+            found ^= take_f
+            mask_hist[m_idx] ^= take_f
+            if tracer is not None and fine_trace:
+                mb = bytes((m_idx,))
+                tracer.emit(b"CMP_GE_XOR", mb)
+                tracer.emit(b"AND_TOFFOLI", mb)
+                tracer.emit(b"OBLIV_MUX_XOR", mb)
+                tracer.emit(b"CNOT", mb)
+                tracer.emit(b"CNOT_HIST", mb)
+            for t in range(K - 1, -1, -1):
+                act_f = 1 if (tape_blocks[t] ^ sig) < vq_size else 0
+                cnt -= act_f
+                if tracer is not None and fine_trace:
+                    wb = bytes((m_idx, t))
+                    tracer.emit(b"CMP_LT_XOR", wb)
+                    tracer.emit(b"CTRL_DEC", wb)
+                    tracer.emit(b"UN_CMP_LT_XOR", wb)
+            if cnt != 0:
+                raise RuntimeError("OBLIV_FIND_MASK_CNT_NOT_UNCOMPUTED")
+        found ^= 1
+        if found != 0:
+            raise RuntimeError("OBLIV_FIND_MASK_PIGEONHOLE_FAILED")
+        if tracer is not None:
+            if fine_trace:
+                tracer.emit(b"X_UNCOMPUTE_FOUND", b"\x00")
+            else:
+                tracer.emit(b"OBLIV_FIND_MASK_FWD_REV", bytes((len(masks), K)))
+        return chosen, tuple(mask_hist)
+
+    def oblivious_uncompute_mask_traced(self, tape_blocks, r_needed, chosen_in, mask_hist_in, tracer=None, fine_trace=False):
+        """Exact bijective reverse of oblivious_find_mask_traced restoring chosen -> 0 and mask_hist -> 0^M."""
+        vq_size = self.vq_size
+        masks = self.candidate_masks()
+        K = len(tape_blocks)
+        chosen = chosen_in
+        mask_hist = list(mask_hist_in)
+        found = 1
+        for m_idx in range(len(masks) - 1, -1, -1):
+            sig = masks[m_idx]
+            cnt = 0
+            for t in range(K):
+                act_f = 1 if (tape_blocks[t] ^ sig) < vq_size else 0
+                cnt += act_f
+                if tracer is not None and fine_trace:
+                    wb = bytes((m_idx, t))
+                    tracer.emit(b"CMP_LT_XOR", wb)
+                    tracer.emit(b"CTRL_INC", wb)
+                    tracer.emit(b"UN_CMP_LT_XOR", wb)
+            take_f = mask_hist[m_idx]
+            pass_f = 1 if cnt >= r_needed else 0
+            found ^= take_f
+            chosen ^= take_f * sig
+            expected_take = (1 - found) & pass_f
+            mask_hist[m_idx] ^= expected_take
+            if tracer is not None and fine_trace:
+                mb = bytes((m_idx,))
+                tracer.emit(b"REV_MASK_STEP", mb)
+            for t in range(K - 1, -1, -1):
+                act_f = 1 if (tape_blocks[t] ^ sig) < vq_size else 0
+                cnt -= act_f
+                if tracer is not None and fine_trace:
+                    wb = bytes((m_idx, t))
+                    tracer.emit(b"CMP_LT_XOR", wb)
+                    tracer.emit(b"CTRL_DEC", wb)
+                    tracer.emit(b"UN_CMP_LT_XOR", wb)
+            if cnt != 0:
+                raise RuntimeError("OBLIV_UNCOMP_MASK_CNT_DIRTY")
+        if tracer is not None and not fine_trace:
+            tracer.emit(b"OBLIV_UNCOMP_MASK_FWD_REV", bytes((len(masks), K)))
+        if chosen != 0 or found != 0 or any(v != 0 for v in mask_hist):
+            raise RuntimeError("OBLIV_UNCOMP_MASK_DIRTY")
+        return chosen, tuple(mask_hist), found
+
+    def active_indices(self, tape_blocks, sigma):
+        vq_size = self.vq_size
+        return tuple([t for t, b in enumerate(tape_blocks) if (b ^ sigma) < vq_size])
+
+    def phi_enc(self, x, y):
+        if x == 0 and y == 0:
+            raise RuntimeError("GENERAL_VQ_ENCODE_ZERO_PAIR")
+        return self.q * x + y - 1
+
+    def oblivious_psi_traced(self, x, y, tracer=None, fine_trace=False):
+        """Branchless fixed-schedule psi_q(x, y) via oblivious full-table lookup of inv_q[y]."""
+        q = self.q
+        inv_q = self.inv_q
+        inv_y = 0
+        for k in range(q):
+            eq_k = 1 if y == k else 0
+            inv_y ^= eq_k * inv_q[k]
+        is_x0 = 1 if x == 0 else 0
+        psi_val = (1 - is_x0) * x + is_x0 * inv_y
+        if tracer is not None:
+            if fine_trace:
+                tracer.emit(b"OBLIV_TABLE_XOR", bytes((q,)))
+                tracer.emit(b"OBLIV_MUX_XOR", b"\x01")
+            else:
+                tracer.emit(b"OBLIV_PSI_Q", bytes((q,)))
+        if psi_val == 0:
+            raise RuntimeError("OBLIV_PSI_ZERO")
+        return psi_val
+
+    def read_slot(self, tape_blocks, sigma, slot_t):
+        v = tape_blocks[slot_t] ^ sigma
+        return self.dec_x[v], self.dec_y[v]
+
+    def write_slot(self, tape_blocks, sigma, slot_t, x, y):
+        if x == 0 and y == 0:
+            raise RuntimeError("GENERAL_VQ_ENCODE_ZERO_PAIR")
+        tape_blocks[slot_t] = (self.q * x + y - 1) ^ sigma
+
+    def oblivious_read_virtual_traced(self, tape_blocks, sigma, v_idx, tracer=None, fine_trace=False):
+        """Branchless fixed-length oblivious read of v_idx-th active slot with reverse active-count cleanup."""
+        vq_size = self.vq_size
+        K = len(tape_blocks)
+        ac = 0
+        got_v = 0
+        hit_cnt = 0
+        if tracer is not None and fine_trace:
+            for t in range(K):
+                unm = tape_blocks[t] ^ sigma
+                act_f = 1 if unm < vq_size else 0
+                eq_f = 1 if ac == v_idx else 0
+                hit_f = act_f & eq_f
+                got_v ^= hit_f * unm
+                hit_cnt += hit_f
+                ac += act_f
+                wb = bytes((v_idx, t))
+                tracer.emit(b"CMP_LT_XOR", wb)
+                tracer.emit(b"CMP_EQ_XOR", wb)
+                tracer.emit(b"AND_TOFFOLI", wb)
+                tracer.emit(b"OBLIV_MUX_XOR", wb)
+                tracer.emit(b"CTRL_INC", wb)
+                tracer.emit(b"UN_CMP_LT_XOR", wb)
+            for t in range(K - 1, -1, -1):
+                act_f = 1 if (tape_blocks[t] ^ sigma) < vq_size else 0
+                ac -= act_f
+                wb = bytes((v_idx, t))
+                tracer.emit(b"CMP_LT_XOR", wb)
+                tracer.emit(b"CTRL_DEC", wb)
+                tracer.emit(b"UN_CMP_LT_XOR", wb)
+        else:
+            for bt in tape_blocks:
+                unm = bt ^ sigma
+                act_f = 1 if unm < vq_size else 0
+                hit_f = act_f & (1 if ac == v_idx else 0)
+                got_v ^= hit_f * unm
+                hit_cnt += hit_f
+                ac += act_f
+            for bt in reversed(tape_blocks):
+                ac -= 1 if (bt ^ sigma) < vq_size else 0
+            if tracer is not None:
+                tracer.emit(b"OBLIV_READ_FWD_REV", bytes((v_idx, K)))
+        if ac != 0 or hit_cnt != 1:
+            raise RuntimeError("OBLIV_READ_AC_OR_HIT_FAILED")
+        return self.dec_x[got_v], self.dec_y[got_v]
+
+    def oblivious_write_virtual_traced(self, tape_blocks, sigma, v_idx, x, y, tracer=None, fine_trace=False):
+        """Branchless fixed-length oblivious virtual-slot replacement with reverse active-count cleanup.
+        Note: isolated `tape_blocks[t] ^= hit_f * (tape_blocks[t] ^ enc_block)` is a functional replacement
+        primitive (many-to-one in isolation for a fixed enc_block); reversibility of the composed shear
+        relies on the surrounding SL_2(F_q) algebra (see Open Obligation O2)."""
+        vq_size = self.vq_size
+        enc_block = self.phi_enc(x, y) ^ sigma
+        K = len(tape_blocks)
+        ac = 0
+        hit_cnt = 0
+        if tracer is not None and fine_trace:
+            for t in range(K):
+                act_f = 1 if (tape_blocks[t] ^ sigma) < vq_size else 0
+                eq_f = 1 if ac == v_idx else 0
+                hit_f = act_f & eq_f
+                tape_blocks[t] ^= hit_f * (tape_blocks[t] ^ enc_block)
+                hit_cnt += hit_f
+                ac += act_f
+                wb = bytes((v_idx, t))
+                tracer.emit(b"CMP_LT_XOR", wb)
+                tracer.emit(b"CMP_EQ_XOR", wb)
+                tracer.emit(b"AND_TOFFOLI", wb)
+                tracer.emit(b"OBLIV_WRITE_XOR", wb)
+                tracer.emit(b"CTRL_INC", wb)
+                tracer.emit(b"UN_CMP_LT_XOR", wb)
+            for t in range(K - 1, -1, -1):
+                act_f = 1 if (tape_blocks[t] ^ sigma) < vq_size else 0
+                ac -= act_f
+                wb = bytes((v_idx, t))
+                tracer.emit(b"CMP_LT_XOR", wb)
+                tracer.emit(b"CTRL_DEC", wb)
+                tracer.emit(b"UN_CMP_LT_XOR", wb)
+        else:
+            for t in range(K):
+                bt = tape_blocks[t]
+                act_f = 1 if (bt ^ sigma) < vq_size else 0
+                hit_f = act_f & (1 if ac == v_idx else 0)
+                tape_blocks[t] = bt ^ (hit_f * (bt ^ enc_block))
+                hit_cnt += hit_f
+                ac += act_f
+            for bt in reversed(tape_blocks):
+                ac -= 1 if (bt ^ sigma) < vq_size else 0
+            if tracer is not None:
+                tracer.emit(b"OBLIV_WRITE_FWD_REV", bytes((v_idx, K)))
+        if ac != 0 or hit_cnt != 1:
+            raise RuntimeError("OBLIV_WRITE_AC_OR_HIT_FAILED")
+
+    def stream_eval_single_e_traced(self, tape_blocks, sigma, reg_idx, i_idx, tracer=None, fine_trace=False):
+        """Scalar-streaming monomial evaluation avoiding psis/eL/eR allocations inside the streaming loop."""
+        d = self.mv["d"]
+        q = self.q
+        base_v = reg_idx * d
+        u_row = self.u_dense[i_idx]
+        ebits = self.exp_bits
+        e_acc = 1
+        for l in range(d):
+            x, y = self.oblivious_read_virtual_traced(tape_blocks, sigma, base_v + l, tracer=tracer, fine_trace=fine_trace)
+            pv = self.oblivious_psi_traced(x, y, tracer=tracer, fine_trace=fine_trace)
+            exp_val = u_row[l]
+            fac = 1
+            cur = pv
+            for b_pos in range(ebits):
+                bit = (exp_val >> b_pos) & 1
+                mul_arg = (1 - bit) * 1 + bit * cur
+                fac = (fac * mul_arg) % q
+                cur = (cur * cur) % q
+            e_acc = (e_acc * fac) % q
+            if tracer is not None:
+                tracer.emit(b"MOD_EXP_MUL", bytes((reg_idx, l, ebits)))
+        return e_acc
+
+    def eval_exp_slots(self, tape_blocks, sigma, slots):
+        psi_tab = self.psi_tab
+        exp_tab = self.exp_tab
+        q = self.q
+        psis = [psi_tab[tape_blocks[t] ^ sigma] for t in slots]
+        u_nz = self.mv["U_nz"]
+        out = [1] * len(u_nz)
+        for idx_r, row in enumerate(u_nz):
+            acc = 1
+            for l, e in row:
+                acc *= exp_tab[e][psis[l]]
+            out[idx_r] = acc % q
+        return out
+
+    def eval_exp_virtual_reg_traced(self, tape_blocks, sigma, reg_idx, tracer=None, fine_trace=False):
+        """Finite-engine register evaluation for height-2 traced executions (materializes psis and monomials)."""
+        d = self.mv["d"]
+        base = reg_idx * d
+        q = self.q
+        psis = [
+            self.oblivious_psi_traced(
+                *self.oblivious_read_virtual_traced(tape_blocks, sigma, base + l, tracer=tracer, fine_trace=fine_trace),
+                tracer=tracer, fine_trace=fine_trace,
+            )
+            for l in range(d)
+        ]
+        exp_tab = self.exp_tab
+        u_dense = self.u_dense
+        out = [1] * len(u_dense)
+        for idx_r, row in enumerate(u_dense):
+            acc = 1
+            for l in range(d):
+                acc *= exp_tab[row[l]][psis[l]]
+            out[idx_r] = acc % q
+        if tracer is not None:
+            tracer.emit(b"EVAL_REG_MONOMIALS", bytes((reg_idx, d, len(out))))
+        return out
+
+    def mul_node_reused_3reg(
+        self, f_tabs, node, alpha, reg_slots, idx_out, idx_a, idx_b,
+        tape_blocks, sigma, stats=None, check_active_ref=None, oblivious=False,
+        tracer=None, fine_trace=False, oracle_fn=None,
+    ):
+        """General-(r, m, q) height-independent 3-register catalytic multiplication on V_{q^2-1}."""
+        if stats is not None:
+            stats["calls"] += 1
+        m = self.m
+        q = self.q
+        alpha %= m
+        if alpha == 0:
+            return 0
+        d = self.mv["d"]
+        N = self.mv["N"]
+        V_mat = self.mv["V_mat"]
+        gpow = self.gpow
+        dec_c = self.dec_c
+        T_r = self.terms_r
+        D_r = self.deg_r
+        wrap_a = self.wrap_alpha
+
+        def _get_pair(r_idx, l):
+            if oblivious:
+                return self.oblivious_read_virtual_traced(tape_blocks, sigma, r_idx * d + l, tracer=tracer, fine_trace=fine_trace)
+            return self.read_slot(tape_blocks, sigma, reg_slots[r_idx][l])
+
+        def _set_pair(r_idx, l, x, y):
+            if oblivious:
+                self.oblivious_write_virtual_traced(tape_blocks, sigma, r_idx * d + l, x, y, tracer=tracer, fine_trace=fine_trace)
+            else:
+                self.write_slot(tape_blocks, sigma, reg_slots[r_idx][l], x, y)
+
+        def _eval_e(r_idx):
+            if oblivious:
+                return self.eval_exp_virtual_reg_traced(tape_blocks, sigma, r_idx, tracer=tracer, fine_trace=fine_trace)
+            return self.eval_exp_slots(tape_blocks, sigma, reg_slots[r_idx])
+
+        dec_x = self.dec_x
+        dec_y = self.dec_y
+
+        if node[0] == "leaf":
+            vx = V_mat[node[1]]
+            if oblivious:
+                for l in range(d):
+                    vl = vx[l]
+                    gp = gpow[(alpha * vl) % m]
+                    gm = gpow[((-alpha) * vl) % m]
+                    x, y = self.oblivious_read_virtual_traced(tape_blocks, sigma, idx_out * d + l, tracer=tracer, fine_trace=fine_trace)
+                    self.oblivious_write_virtual_traced(tape_blocks, sigma, idx_out * d + l, (x * gp) % q, (y * gm) % q, tracer=tracer, fine_trace=fine_trace)
+                    if tracer is not None:
+                        tracer.emit(b"LEAF_DIAG_MUL", bytes((idx_out, l)))
+            else:
+                out_sl = reg_slots[idx_out]
+                for l in range(d):
+                    vl = vx[l]
+                    if vl:
+                        st_l = out_sl[l]
+                        v_dec = tape_blocks[st_l] ^ sigma
+                        nx = (dec_x[v_dec] * gpow[(alpha * vl) % m]) % q
+                        ny = (dec_y[v_dec] * gpow[((-alpha) * vl) % m]) % q
+                        tape_blocks[st_l] = (q * nx + ny - 1) ^ sigma
+            return 0
+
+        _, tag, L, R = node
+        ftab = None if oracle_fn is not None else f_tabs[tag]
+        ftab_nz = (
+            tuple((i, j, z) for i, row in enumerate(ftab) for j, z in enumerate(row) if z != 0)
+            if (ftab is not None and not oblivious)
+            else None
+        )
+
+        def _snake_pass(action_fn):
+            for r_i in range(T_r):
+                s_seq = range(T_r) if (r_i & 1) == 0 else range(T_r - 1, -1, -1)
+                s_step = 1 if (r_i & 1) == 0 else (m - 1)
+                for idx_s, s_i in enumerate(s_seq):
+                    action_fn(r_i, s_i)
+                    if idx_s < D_r:
+                        self.mul_node_reused_3reg(
+                            f_tabs, R, s_step, reg_slots, idx_b, idx_out, idx_a,
+                            tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
+                            oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
+                        )
+                if r_i < D_r:
+                    self.mul_node_reused_3reg(
+                        f_tabs, L, 1, reg_slots, idx_a, idx_out, idx_b,
+                        tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
+                        oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
+                    )
+            self.mul_node_reused_3reg(
+                f_tabs, L, wrap_a, reg_slots, idx_a, idx_out, idx_b,
+                tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
+                oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
+            )
+
+        lam_reg = [0]
+
+        def _act_lam(r_i, s_i):
+            eL = _eval_e(idx_a)
+            eR = _eval_e(idx_b)
+            phi1 = ((sum(eL) % q) * (sum(eR) % q)) % q
+            lam_reg[0] = (lam_reg[0] + dec_c[r_i] * dec_c[s_i] * phi1) % q
+            if tracer is not None:
+                tracer.emit(b"LAM_ACC_STEP", bytes((r_i, s_i)))
+
+        _snake_pass(_act_lam)
+        if lam_reg[0] == 0:
+            raise RuntimeError("GENERAL_VQ_LAMBDA_ZERO_IMPOSSIBLE")
+        lam_inv = self.inv_q[lam_reg[0]]
+
+        def _apply_shear(is_update_y, sign_mod_q, exp_sign):
+            v_ones = self.mv["V_ones"] if (oracle_fn is None and not oblivious) else None
+            if v_ones is not None:
+                g_diff = (gpow[(exp_sign * alpha) % m] - 1) % q
+            elif oracle_fn is None:
+                h_tab = [
+                    tuple(gpow[(exp_sign * alpha * V_mat[z][l]) % m] for z in range(N))
+                    for l in range(d)
+                ]
+
+            def _act_sh(r_i, s_i):
+                eL = _eval_e(idx_a)
+                eR = _eval_e(idx_b)
+                coef = (sign_mod_q * lam_inv * dec_c[r_i] * dec_c[s_i]) % q
+                if oracle_fn is not None:
+                    phi_vec = [0] * d
+                    for i_v in range(N):
+                        ei = eL[i_v]
+                        for j_v in range(N):
+                            z_v = oracle_fn(tag, i_v, j_v, None)
+                            ee = (ei * eR[j_v]) % q
+                            vz = V_mat[z_v]
+                            for l in range(d):
+                                h_v = gpow[(exp_sign * alpha * vz[l]) % m]
+                                phi_vec[l] = (phi_vec[l] + ee * h_v) % q
+                    for l in range(d):
+                        phi_l = phi_vec[l]
+                        x, y = _get_pair(idx_out, l)
+                        if is_update_y:
+                            y = (y + coef * x * phi_l) % q
+                        else:
+                            x = (x + coef * y * phi_l) % q
+                        _set_pair(idx_out, l, x, y)
+                        if tracer is not None:
+                            tracer.emit(b"STREAM_SHEAR_UPDATE", bytes((idx_out, l, 1 if is_update_y else 0)))
+                else:
+                    if ftab_nz is not None:
+                        W = [0] * N
+                        s_nz = 0
+                        for i_nz, j_nz, z_nz in ftab_nz:
+                            p_ij = eL[i_nz] * eR[j_nz]
+                            W[z_nz] += p_ij
+                            s_nz += p_ij
+                        W[0] = (sum(eL) * sum(eR) - s_nz) % q
+                        for z_i in range(1, N):
+                            if W[z_i]:
+                                W[z_i] %= q
+                    else:
+                        W = [0] * N
+                        for ei, row in zip(eL, ftab):
+                            for z, er in zip(row, eR):
+                                W[z] += ei * er
+                        W = [w % q for w in W]
+                    if v_ones is not None:
+                        w_tot = sum(W) % q
+                        for l in range(d):
+                            w1 = 0
+                            for z in v_ones[l]:
+                                w1 += W[z]
+                            phi_l = (w_tot + g_diff * (w1 % q)) % q
+                            x, y = _get_pair(idx_out, l)
+                            if is_update_y:
+                                y = (y + coef * x * phi_l) % q
+                            else:
+                                x = (x + coef * y * phi_l) % q
+                                if x == 0 and stats is not None:
+                                    stats["mid_shear_x_zero_events"] = stats.get("mid_shear_x_zero_events", 0) + 1
+                            _set_pair(idx_out, l, x, y)
+                    else:
+                        if oblivious:
+                            for l in range(d):
+                                hl = h_tab[l]
+                                phi_l = 0
+                                for z in range(N):
+                                    phi_l += hl[z] * W[z]
+                                phi_l %= q
+                                x, y = _get_pair(idx_out, l)
+                                if is_update_y:
+                                    y = (y + coef * x * phi_l) % q
+                                else:
+                                    x = (x + coef * y * phi_l) % q
+                                _set_pair(idx_out, l, x, y)
+                                if tracer is not None:
+                                    tracer.emit(b"FTAB_SHEAR_UPDATE", bytes((idx_out, l, 1 if is_update_y else 0)))
+                        else:
+                            out_sl = reg_slots[idx_out]
+                            for l in range(d):
+                                hl = h_tab[l]
+                                phi_l = 0
+                                for z in range(N):
+                                    wz = W[z]
+                                    if wz:
+                                        phi_l += hl[z] * wz
+                                phi_l %= q
+                                st_l = out_sl[l]
+                                v_dec = tape_blocks[st_l] ^ sigma
+                                x = dec_x[v_dec]
+                                y = dec_y[v_dec]
+                                if is_update_y:
+                                    y = (y + coef * x * phi_l) % q
+                                else:
+                                    x = (x + coef * y * phi_l) % q
+                                    if x == 0 and stats is not None:
+                                        stats["mid_shear_x_zero_events"] = stats.get("mid_shear_x_zero_events", 0) + 1
+                                tape_blocks[st_l] = (q * x + y - 1) ^ sigma
+
+            _snake_pass(_act_sh)
+            if check_active_ref is not None:
+                if self.active_indices(tape_blocks, sigma) != check_active_ref:
+                    raise RuntimeError("GENERAL_VQ_ACTIVE_SET_BROKEN")
+
+        _apply_shear(True, 1, 1)
+        _apply_shear(False, q - 1, m - 1)
+        _apply_shear(True, 1, 1)
+        for l in range(d):
+            x, y = _get_pair(idx_out, l)
+            _set_pair(idx_out, l, y, (-x) % q)
+            if tracer is not None:
+                tracer.emit(b"QUARTER_TURN", bytes((idx_out, l)))
+
+        def _act_unlam(r_i, s_i):
+            eL = _eval_e(idx_a)
+            eR = _eval_e(idx_b)
+            phi1 = ((sum(eL) % q) * (sum(eR) % q)) % q
+            lam_reg[0] = (lam_reg[0] - dec_c[r_i] * dec_c[s_i] * phi1) % q
+            if tracer is not None:
+                tracer.emit(b"UNLAM_ACC_STEP", bytes((r_i, s_i)))
+
+        _snake_pass(_act_unlam)
+        return lam_reg[0]
+
+    def root_extract_rev_3reg(
+        self, f_tabs, node, out_reg_box, reg_slots, tape_blocks, sigma,
+        dec_override=None, u_override=None, stats=None, check_active_ref=None,
+        oblivious=False, tracer=None, fine_trace=False, oracle_fn=None,
+    ):
+        """General-(r, m, q) zero-clean-target reversible root extraction U_root_rev."""
+        q = self.q
+        m = self.m
+        N = self.mv["N"]
+        n_dig = _base_q_digits_needed(N, q)
+        if node[0] == "leaf":
+            out_reg_box[0] ^= node[1]
+            return 0, (0,) * n_dig
+
+        _, tag, L, R = node
+        ftab = None if oracle_fn is not None else f_tabs[tag]
+        dec_c = self.dec_c if dec_override is None else dec_override
+        T_r = self.terms_r
+        D_r = self.deg_r
+        wrap_a = self.wrap_alpha
+
+        dig_tab = None
+        if oracle_fn is None:
+            dig_tab = []
+            for z in range(N):
+                tmp = z
+                ds = []
+                for _ in range(n_dig):
+                    ds.append(tmp % q)
+                    tmp //= q
+                dig_tab.append(tuple(ds))
+
+        acc_1 = [0]
+        acc_digs = [0] * n_dig
+
+        def _eval_e_root(r_idx):
+            if u_override is not None:
+                psi_tab = self.psi_tab
+                exp_tab = self.exp_tab
+                psis = [psi_tab[tape_blocks[t] ^ sigma] for t in reg_slots[r_idx]]
+                out = []
+                for row in u_override:
+                    acc = 1
+                    for l, e in row:
+                        acc = (acc * (exp_tab[e][psis[l]] if e in exp_tab else mod_pow(psis[l], e, q))) % q
+                    out.append(acc)
+                return out
+            if oblivious:
+                return self.eval_exp_virtual_reg_traced(tape_blocks, sigma, r_idx, tracer=tracer, fine_trace=fine_trace)
+            return self.eval_exp_slots(tape_blocks, sigma, reg_slots[r_idx])
+
+        def _root_snake(sign_mod_q):
+            for r_i in range(T_r):
+                s_seq = range(T_r) if (r_i & 1) == 0 else range(T_r - 1, -1, -1)
+                s_step = 1 if (r_i & 1) == 0 else (m - 1)
+                for idx_s, s_i in enumerate(s_seq):
+                    eL = _eval_e_root(1)
+                    eR = _eval_e_root(2)
+                    c = (sign_mod_q * dec_c[r_i] * dec_c[s_i]) % q
+                    a1 = 0
+                    ad = [0] * n_dig
+                    if oracle_fn is not None:
+                        for i_v in range(N):
+                            ei = eL[i_v]
+                            for j_v in range(N):
+                                pr = ei * eR[j_v]
+                                z_v = oracle_fn(tag, i_v, j_v, None)
+                                a1 += pr
+                                tmp_z = z_v
+                                for kd in range(n_dig):
+                                    ad[kd] += pr * (tmp_z % q)
+                                    tmp_z //= q
+                        if tracer is not None:
+                            tracer.emit(b"ROOT_STREAM_ACC", bytes((r_i, s_i, n_dig)))
+                    else:
+                        for ei, row in zip(eL, ftab):
+                            for z, er in zip(row, eR):
+                                pr = ei * er
+                                a1 += pr
+                                dz = dig_tab[z]
+                                for kd in range(n_dig):
+                                    ad[kd] += pr * dz[kd]
+                    acc_1[0] = (acc_1[0] + c * (a1 % q)) % q
+                    for kd in range(n_dig):
+                        acc_digs[kd] = (acc_digs[kd] + c * (ad[kd] % q)) % q
+                    if check_active_ref is not None:
+                        if self.active_indices(tape_blocks, sigma) != check_active_ref:
+                            raise RuntimeError("GENERAL_VQ_ROOT_ACTIVE_SET_BROKEN")
+                    if idx_s < D_r:
+                        st = self.mul_node_reused_3reg(
+                            f_tabs, R, s_step, reg_slots, 2, 0, 1,
+                            tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
+                            oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
+                        )
+                        if st != 0:
+                            raise RuntimeError("GENERAL_VQ_ROOT_R_FAIL")
+                if r_i < D_r:
+                    st = self.mul_node_reused_3reg(
+                        f_tabs, L, 1, reg_slots, 1, 0, 2,
+                        tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
+                        oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
+                    )
+                    if st != 0:
+                        raise RuntimeError("GENERAL_VQ_ROOT_L_FAIL")
+            st = self.mul_node_reused_3reg(
+                f_tabs, L, wrap_a, reg_slots, 1, 0, 2,
+                tape_blocks, sigma, stats=stats, check_active_ref=check_active_ref,
+                oblivious=oblivious, tracer=tracer, fine_trace=fine_trace, oracle_fn=oracle_fn,
+            )
+            if st != 0:
+                raise RuntimeError("GENERAL_VQ_ROOT_L_WRAP_FAIL")
+
+        _root_snake(1)
+        if acc_1[0] == 0:
+            return -1, tuple(acc_digs)
+        lam_inv = self.inv_q[acc_1[0]]
+        x_root = 0
+        place = 1
+        for kd in range(n_dig):
+            x_root += ((acc_digs[kd] * lam_inv) % q) * place
+            place *= q
+        out_reg_box[0] ^= x_root
+        if tracer is not None:
+            tracer.emit(b"ROOT_BASEQ_READOUT_XOR", bytes((n_dig,)))
+        _root_snake(q - 1)
+        return acc_1[0], tuple(acc_digs)
+
+    def root_extract_rev_3reg_zero_mat_streaming_traced(
+        self, node, out_reg_box, tape_blocks, sigma, oracle_fn, tracer,
+        check_active_ref=None, fine_trace=True,
+    ):
+        """Scalar-streaming Height-1 U_root_rev witness avoiding psis/eL/eR/W/h_tab/dig_tab/f_tabs
+        inside its streaming loop while reading pre-built u_dense, V_mat, and engine lookup tables;
+        traces 1/144 (= 64/9,216) live oracle calls per run at i_v == 0, j_v == 0."""
+        q = self.q
+        m = self.m
+        N = self.mv["N"]
+        d = self.mv["d"]
+        n_dig = _base_q_digits_needed(N, q)
+        _, tag, L, R = node
+        if L[0] != "leaf" or R[0] != "leaf":
+            raise ValueError("ZERO_MAT_STREAMING_WITNESS_HEIGHT1_ONLY")
+        dec_c = self.dec_c
+        T_r = self.terms_r
+        D_r = self.deg_r
+        wrap_a = self.wrap_alpha
+        gpow = self.gpow
+        V_mat = self.mv["V_mat"]
+
+        def _leaf_update_obliv(reg_idx, leaf_val, step_alpha):
+            vx = V_mat[leaf_val]
+            step_m = step_alpha % m
+            for l in range(d):
+                vl = vx[l]
+                gp = gpow[(step_m * vl) % m]
+                gm = gpow[((-step_m) * vl) % m]
+                x, y = self.oblivious_read_virtual_traced(tape_blocks, sigma, reg_idx * d + l, tracer=tracer, fine_trace=fine_trace)
+                self.oblivious_write_virtual_traced(tape_blocks, sigma, reg_idx * d + l, (x * gp) % q, (y * gm) % q, tracer=tracer, fine_trace=fine_trace)
+                tracer.emit(b"LEAF_DIAG_MUL", bytes((reg_idx, l)))
+
+        acc_1 = 0
+        acc_digs = [0] * n_dig
+
+        def _stream_snake(sign_mod_q):
+            nonlocal acc_1
+            for r_i in range(T_r):
+                s_seq = range(T_r) if (r_i & 1) == 0 else range(T_r - 1, -1, -1)
+                s_step = 1 if (r_i & 1) == 0 else (m - 1)
+                for idx_s, s_i in enumerate(s_seq):
+                    c = (sign_mod_q * dec_c[r_i] * dec_c[s_i]) % q
+                    for i_v in range(N):
+                        ei = self.stream_eval_single_e_traced(tape_blocks, sigma, 1, i_v, tracer=tracer, fine_trace=False)
+                        for j_v in range(N):
+                            ej = self.stream_eval_single_e_traced(tape_blocks, sigma, 2, j_v, tracer=tracer, fine_trace=False)
+                            z_v = oracle_fn(tag, i_v, j_v, tracer if (i_v == 0 and j_v == 0) else None)
+                            pr = (ei * ej) % q
+                            acc_1 = (acc_1 + c * pr) % q
+                            tmp_z = z_v
+                            for kd in range(n_dig):
+                                acc_digs[kd] = (acc_digs[kd] + c * pr * (tmp_z % q)) % q
+                                tmp_z //= q
+                            tracer.emit(b"STREAM_MOD_MUL_ADD", bytes((i_v, j_v)))
+                    if check_active_ref is not None:
+                        if self.active_indices(tape_blocks, sigma) != check_active_ref:
+                            raise RuntimeError("ZERO_MAT_STREAM_ACTIVE_SET_BROKEN")
+                    if idx_s < D_r:
+                        _leaf_update_obliv(2, R[1], s_step)
+                if r_i < D_r:
+                    _leaf_update_obliv(1, L[1], 1)
+            _leaf_update_obliv(1, L[1], wrap_a)
+
+        _stream_snake(1)
+        if acc_1 == 0:
+            raise RuntimeError("ZERO_MAT_STREAM_LAM_ZERO")
+        lam_inv = 0
+        for k in range(q):
+            lam_inv ^= (1 if acc_1 == k else 0) * self.inv_q[k]
+        tracer.emit(b"OBLIV_TABLE_XOR", bytes((q,)))
+        x_root = 0
+        place = 1
+        for kd in range(n_dig):
+            x_root += ((acc_digs[kd] * lam_inv) % q) * place
+            place *= q
+        out_reg_box[0] ^= x_root
+        tracer.emit(b"ROOT_BASEQ_READOUT_XOR", bytes((n_dig,)))
+        _stream_snake(q - 1)
+        return acc_1, tuple(acc_digs)
+
+
+def _mv_f_generic(tag, i, j, N):
+    return (i * i + 5 * i * j + 7 * j + tag * 11 + (i ^ j)) % N
+
+
+def _mv_eval_generic(node, N):
+    if node[0] == "leaf":
+        return node[1]
+    _, tag, L, R = node
+    return _mv_f_generic(tag, _mv_eval_generic(L, N), _mv_eval_generic(R, N), N)
+
+
+def run_module_6_general_r_and_live_r4_v44520():
+    set_section("M6_SEC4_5_GENERAL_R_AND_LIVE_R4_V44520")
+    records = []
+
+    # 1. Universal General-r Antipodal Decoder Theorem across r = 2..5 + odd controls + gamma=41 regression
+    decoder_specs = (
+        ((2, 3), 7, 3),
+        ((2, 3, 5), 31, 3),
+        ((2, 3, 5, 7), 211, 2),
+        ((2, 3, 5, 7, 11), 2311, 3),
+    )
+    dec_summary = {}
+    dec211_exact = None
+    for primes, q, gamma in decoder_specs:
+        r = len(primes)
+        m, idems, sm, gpow, coeffs = build_general_fq_decoder(primes, q, gamma)
+        ord_ok = is_prime_exact(q) and ((q - 1) % m == 0) and (mult_order_mod_p(gamma, q) == m)
+        idem_ok = (sum(idems) % m == 1) and all(
+            (idems[j] % primes[k]) == (1 if j == k else 0)
+            for j in range(r) for k in range(r)
+        )
+        odd_primes = primes[1:]
+        g2 = (gamma * gamma) % q
+        m_odd, _, _, _, coeffs_odd = build_general_fq_decoder(odd_primes, q, g2)
+        inv2 = mod_inv_prime(2, q)
+        q_even_poly = []
+        for c_o in coeffs_odd:
+            q_even_poly.append((c_o * inv2) % q)
+            q_even_poly.append(0)
+        q_even_poly.pop()
+        prod_antip = tuple(_poly_mul_mod_p([1, 1], q_even_poly, q))
+        paired_ok = all(coeffs[2 * k] == coeffs[2 * k + 1] for k in range(1 << (r - 1)))
+        antip_ok = (prod_antip == coeffs) and (len(coeffs) == (1 << r)) and (coeffs[-1] != 0)
+        evals = [_poly_eval_mod_p(coeffs, gpow[t], q) for t in range(m)]
+        eval_ok = (
+            evals[0] == 1
+            and all(evals[s] == 0 for s in sm)
+            and all(evals[t] != 0 for t in range(1, m) if t not in sm)
+        )
+        record_inner_witness(m)
+        check(
+            ord_ok and idem_ok and len(sm) == (1 << r) - 1
+            and m == 2 * m_odd and paired_ok and antip_ok and eval_ok,
+            f"sec4_genr_antipodal_decoder_r{r}_m{m}_q{q}_exact",
+        )
+        if r == 4:
+            dec211_exact = coeffs
+        dec_summary[f"r{r}_m{m}_q{q}"] = {"deg": len(coeffs) - 1, "c0": coeffs[0], "c_top": coeffs[-1]}
+
+    want_dec211 = (45, 45, 172, 172, 148, 148, 41, 41, 200, 200, 15, 15, 119, 119, 210, 210)
+    _, _, _, _, dec211_g41 = build_general_fq_decoder((2, 3, 5, 7), 211, 41)
+    want_dec211_g41 = (88, 88, 71, 71, 192, 192, 165, 165, 37, 37, 71, 71, 95, 95, 20, 20)
+    check(
+        dec211_exact == want_dec211
+        and mult_order_mod_p(41, 211) == 210
+        and dec211_g41 == want_dec211_g41
+        and all(dec211_g41[2 * k] == dec211_g41[2 * k + 1] for k in range(8))
+        and len(set(dec211_g41)) == 7,
+        "sec4_genr_r4_m210_q211_dec15_g2_pinned_and_g41_7distinct_regression",
+    )
+
+    odd_nc_ok = True
+    for o_primes, q, gamma in (((3, 5), 31, 9), ((3, 5, 7), 211, 4)):
+        _, _, sm_o, gpow_o, c_o = build_general_fq_decoder(o_primes, q, gamma)
+        val_m1 = _poly_eval_mod_p(c_o, q - 1, q)
+        if val_m1 == 0 or _poly_eval_mod_p(c_o, 1, q) != 1:
+            odd_nc_ok = False
+        if not all(_poly_eval_mod_p(c_o, gpow_o[s], q) == 0 for s in sm_o):
+            odd_nc_ok = False
+    check(odd_nc_ok, "sec4_genr_negctrl_odd_moduli_m15_m105_no_1plusX_factor")
+
+    m210, idems210, S210 = canonical_sm_set((2, 3, 5, 7))
+    lucas210_ok = (idems210 == (105, 70, 126, 120)) and (len(S210) == 15)
+    for exps in ((1, 1, 1, 1), (2, 1, 1, 1), (1, 2, 1, 1)):
+        w = (1 << exps[0]) * int_pow(3, exps[1]) * int_pow(5, exps[2]) * int_pow(7, exps[3])
+        off = set()
+        for k in range(w):
+            v = grolmusz_general_poly(k, (2, 3, 5, 7), exps, m210, idems210)
+            if k == w - 1:
+                if v != 0:
+                    lucas210_ok = False
+            else:
+                off.add(v)
+        if off != S210:
+            lucas210_ok = False
+        record_inner_witness(w)
+    check(lucas210_ok, "sec4_genr_lucas_crt_m210_w210_420_630_hits_all15_S210")
+
+    # 2. Universal 1-Bit MSB Mask Theorem (exhaustively through ALL 8,388,608 ambient blocks at q = 2311!),
+    #    Optimal c_q-Bit Subgroup M_q, q=5 R=1 non-minimality control, & V_44520 equivariance / 3-shear
+    mask_theory_ok = True
+    mask_table = {}
+    for q in (3, 5, 7, 11, 13, 17, 31, 61, 211, 2311):
+        vq = q * q - 1
+        wq = ilog2_ceil(vq)
+        Wq = 1 << wq
+        sq = ctz_int(vq)
+        cq = wq - sq
+        uq = vq >> sq
+        if sq < 3 or (2 * vq <= Wq) or ((uq & 1) == 0):
+            mask_theory_ok = False
+        msb = 1 << (wq - 1)
+        for b in range(Wq):
+            if not (b < vq or (b ^ msb) < vq):
+                mask_theory_ok = False
+                break
+        record_inner_witness(Wq)
+        mask_table[q] = (wq, sq, cq, f"{uq}/{1 << cq}")
+
+    subgrp_unif_ok = True
+    for q_u in (3, 5, 7, 17, 31):
+        vq_u = q_u * q_u - 1
+        wq_u = ilog2_ceil(vq_u)
+        sq_u = ctz_int(vq_u)
+        cq_u = wq_u - sq_u
+        uq_u = vq_u >> sq_u
+        masks_u = tuple(h << sq_u for h in range(1 << cq_u))
+        for b in range(1 << wq_u):
+            cnt_u = 0
+            for sig_u in masks_u:
+                if (b ^ sig_u) < vq_u:
+                    cnt_u += 1
+            if cnt_u != uq_u:
+                subgrp_unif_ok = False
+                break
+        record_inner_witness(1 << wq_u)
+    masks_211 = tuple(h << 3 for h in range(1 << 13))
+    for b_211 in (0, 1, 7, 8, 11752, 32767, 32768, 44519, 44520, 50000, 55134, 65535):
+        cnt_211 = sum(1 for sig_u in masks_211 if (b_211 ^ sig_u) < 44520)
+        if cnt_211 != 5565:
+            subgrp_unif_ok = False
+    record_inner_witness(12 * 8192)
+
+    vq211 = 211 * 211 - 1
+    k_ladder = {}
+    for k_bits in (1, 2, 3, 4, 5, 13):
+        shift = 16 - k_bits
+        q_cnt = vq211 >> shift
+        k_ladder[k_bits] = f"{q_cnt}/{1 << k_bits}"
+    k_suff_q5_r1 = ceil_div_int(32 * 1, 24)
+    q5_masks = (0, 8, 16, 24)
+    q5_k1_all_ok = all(max((1 if (b ^ sig_5) < 24 else 0) for sig_5 in q5_masks) == 1 for b in range(32))
+    check(
+        mask_theory_ok and subgrp_unif_ok
+        and mask_table[3] == (3, 3, 0, "1/1")
+        and mask_table[7] == (6, 4, 2, "3/4")
+        and mask_table[31] == (10, 6, 4, "15/16")
+        and mask_table[211] == (16, 3, 13, "5565/8192")
+        and mask_table[2311] == (23, 4, 19, "333795/524288")
+        and k_ladder == {1: "1/2", 2: "2/4", 3: "5/8", 4: "10/16", 5: "21/32", 13: "5565/8192"}
+        and k_suff_q5_r1 == 2 and q5_k1_all_ok,
+        "sec5_genr_universal_1bit_msb_through_q2311_cq_subgroup_and_q5_nonminimality",
+    )
+
+    inv211 = tuple(0 if a == 0 else mod_inv_prime(a, 211) for a in range(211))
+    bij211_ok = True
+    for v in range(44520):
+        x = (v + 1) // 211
+        y = (v + 1) % 211
+        if (x == 0 and y == 0) or (211 * x + y - 1 != v):
+            bij211_ok = False
+            break
+    record_inner_witness(44520)
+
+    def _psi211(x, y):
+        return x if x != 0 else inv211[y]
+
+    eq211_ok = True
+    sample_pairs = (
+        [(0, y) for y in range(1, 211)]
+        + [(x, 0) for x in range(1, 211)]
+        + [(x, (7 * x + 13) % 211) for x in range(1, 211)]
+    )
+    for x, y in sample_pairs:
+        pv = _psi211(x, y)
+        for g in range(1, 211):
+            gi = inv211[g]
+            gx = (g * x) % 211
+            gy = (gi * y) % 211
+            if (gx == 0 and gy == 0) or _psi211(gx, gy) != (g * pv) % 211:
+                eq211_ok = False
+                break
+        if not eq211_ok:
+            break
+    record_inner_witness(len(sample_pairs) * 210)
+
+    sl2_211_ok = True
+    sl2_pts = (
+        (0, 0), (0, 1), (1, 0), (1, 1), (0, 210), (210, 0), (210, 210), (17, 193),
+        (53, 109), (105, 70), (126, 120), (2, 106), (3, 71), (5, 42), (7, 30), (11, 19),
+    )
+    for g in range(1, 211):
+        gi = inv211[g]
+        for mu, ze in sl2_pts:
+            x, y = mu, ze
+            y = (y + g * x) % 211
+            x = (x - gi * y) % 211
+            y = (y + g * x) % 211
+            x, y = y, (-x) % 211
+            if x != (g * mu) % 211 or y != (gi * ze) % 211:
+                sl2_211_ok = False
+                break
+        if not sl2_211_ok:
+            break
+    record_inner_witness(210 * len(sl2_pts))
+    check(bij211_ok and eq211_ok and sl2_211_ok, "sec5_genr_v44520_bijection_44520_equivariance_132300_sl2_3shear")
+
+    # 3. Unified General-(r, m, q) 3-Register Engine live at r = 2, 3, 4 (V_44520 + gamma = 41 probe!)
+    mv210_576 = build_crt_sum_general_mv((2, 3, 5, 7), (2, 3, 5, 7), use_extra_row=True)
+    mv210_24 = build_crt_sum_general_mv((2, 3, 5, 7), (2, 2, 2, 3), use_extra_row=False)
+
+    for mv_obj, want_N, want_d in ((mv210_576, 576, 17), (mv210_24, 24, 9)):
+        N_c, d_c = mv_obj["N"], mv_obj["d"]
+        diag_ok = True
+        off_s = set()
+        V_mat = mv_obj["V_mat"]
+        for i, ui in enumerate(mv_obj["U_nz"]):
+            for j in range(N_c):
+                vj = V_mat[j]
+                ip = sum(coeff * vj[l] for l, coeff in ui) % 210
+                if i == j:
+                    if ip != 0:
+                        diag_ok = False
+                else:
+                    off_s.add(ip)
+        record_inner_witness(N_c * N_c)
+        check(
+            N_c == want_N and d_c == want_d and N_c > d_c and diag_ok and off_s == S210
+            and (want_N != 24 or mv_obj["is_binary_v"]),
+            f"sec4_genr_crt_sum_m210_exhaustive_N{want_N}_d{want_d}_all15_S210",
+        )
+
+    mv6_12 = build_crt_sum_general_mv((2, 3), (2, 3), use_extra_row=True)
+    mv30_30 = build_crt_sum_general_mv((2, 3, 5), (2, 3, 5), use_extra_row=False)
+    eng_r2 = GeneralCatalyticMVEngine((2, 3), 7, 3, mv6_12, mask_mode="msb1")
+    eng_r3 = GeneralCatalyticMVEngine((2, 3, 5), 31, 3, mv30_30, mask_mode="msb1")
+    eng_r4_msb = GeneralCatalyticMVEngine((2, 3, 5, 7), 211, 2, mv210_24, mask_mode="msb1")
+    eng_r4_opt = GeneralCatalyticMVEngine((2, 3, 5, 7), 211, 2, mv210_24, mask_mode="optimal")
+    eng_r4_g41 = GeneralCatalyticMVEngine((2, 3, 5, 7), 211, 41, mv210_24, mask_mode="msb1")
+
+    check(
+        eng_r2.branch_factor == 80 and eng_r2.wrap_alpha == 3
+        and eng_r3.branch_factor == 320 and eng_r3.wrap_alpha == 23
+        and eng_r4_msb.branch_factor == 1280 and eng_r4_msb.wrap_alpha == 195
+        and eng_r4_msb.required_blocks(27) == 54
+        and eng_r4_opt.required_blocks(27) == 40
+        and eng_r4_g41.branch_factor == 1280 and len(set(eng_r4_g41.dec_c)) == 7,
+        "sec5_genr_unified_engine_params_r2_r3_r4_branching_wraparound_exact",
+    )
+
+    r23_ok = True
+    for eng_cur, leaf_pair in ((eng_r2, (3, 10)), (eng_r3, (5, 23))):
+        N_cur = eng_cur.mv["N"]
+        d_cur = eng_cur.mv["d"]
+        ft_cur = {1: tuple(tuple(_mv_f_generic(1, i, j, N_cur) for j in range(N_cur)) for i in range(N_cur))}
+        nd_cur = ("int", 1, ("leaf", leaf_pair[0]), ("leaf", leaf_pair[1]))
+        want_v = _mv_eval_generic(nd_cur, N_cur)
+        K_cur = eng_cur.required_blocks(3 * d_cur)
+        buf = [(eng_cur.W_q - 1) - (t % 7) for t in range(K_cur)]
+        snap = list(buf)
+        sig = eng_cur.find_mask(buf, 3 * d_cur)
+        act = eng_cur.active_indices(buf, sig)
+        rsl = (act[:d_cur], act[d_cur : 2 * d_cur], act[2 * d_cur : 3 * d_cur])
+        out_b = [0]
+        a1_f, ad_f = eng_cur.root_extract_rev_3reg(ft_cur, nd_cur, out_b, rsl, buf, sig, check_active_ref=act)
+        z_d = (0,) * _base_q_digits_needed(N_cur, eng_cur.q)
+        if sig != eng_cur.msb_mask or out_b[0] != want_v or a1_f != 0 or ad_f != z_d or buf != snap:
+            r23_ok = False
+        a1_i, ad_i = eng_cur.root_extract_rev_3reg(ft_cur, nd_cur, out_b, rsl, buf, sig, check_active_ref=act)
+        if out_b[0] != 0 or a1_i != 0 or ad_i != z_d or buf != snap:
+            r23_ok = False
+    record_inner_witness(4)
+    check(r23_ok, "sec5_genr_unified_engine_live_r2_and_r3_msb1_U_root_rev_fwd_inv_exact")
+
+    f_tabs24 = {1: tuple(tuple(_mv_f_generic(1, i, j, 24) for j in range(24)) for i in range(24))}
+    t24_a = ("int", 1, ("leaf", 7), ("leaf", 19))
+    t24_b = ("int", 1, ("leaf", 4), ("leaf", 21))
+    want24_a = _mv_eval_generic(t24_a, 24)
+    want24_b = _mv_eval_generic(t24_b, 24)
+    check(
+        (want24_a, want24_b) == (14, 11) and (want24_a & 1, want24_b & 1) == (0, 1),
+        "sec5_genr_r4_v44520_tree_roots_14_11_and_parities_0_1_pinned",
+    )
+
+    r4_mul_ok = True
+    r4_mul_summary = {}
+    for mode_lbl, eng_cur, raw_tape in (
+        ("msb1_sig0", eng_r4_msb, [t * 31 for t in range(54)]),
+        ("msb1_sig32768", eng_r4_msb, [50000 + (t * 23) % 15000 for t in range(54)]),
+        ("opt13_k40_adv", eng_r4_opt, [44520 + (t * 101) % 21000 for t in range(40)]),
+    ):
+        buf = list(raw_tape)
+        snap = list(raw_tape)
+        sig = eng_cur.find_mask(buf, 27)
+        act = eng_cur.active_indices(buf, sig)
+        rsl = (act[:9], act[9:18], act[18:27])
+        orig_r0 = [eng_cur.read_slot(buf, sig, t) for t in rsl[0]]
+        orig_r1 = [buf[t] for t in rsl[1]]
+        orig_r2 = [buf[t] for t in rsl[2]]
+        st = {"calls": 0}
+        lam_f = eng_cur.mul_node_reused_3reg(
+            f_tabs24, t24_a, 1, rsl, 0, 1, 2, buf, sig, stats=st, check_active_ref=act,
+        )
+        after_r0 = [eng_cur.read_slot(buf, sig, t) for t in rsl[0]]
+        want_r0 = [
+            (
+                (orig_r0[l][0] * eng_cur.gpow[mv210_24["V_mat"][want24_a][l]]) % 211,
+                (orig_r0[l][1] * eng_cur.gpow[(-mv210_24["V_mat"][want24_a][l]) % 210]) % 211,
+            )
+            for l in range(9)
+        ]
+        lam_u = eng_cur.mul_node_reused_3reg(
+            f_tabs24, t24_a, 209, rsl, 0, 1, 2, buf, sig, check_active_ref=act,
+        )
+        if (
+            lam_f != 0 or lam_u != 0 or st["calls"] != 1281
+            or after_r0 != want_r0
+            or [buf[t] for t in rsl[1]] != orig_r1
+            or [buf[t] for t in rsl[2]] != orig_r2
+            or buf != snap
+            or (sig ^ eng_cur.find_mask(buf, 27)) != 0
+        ):
+            r4_mul_ok = False
+        r4_mul_summary[mode_lbl] = {
+            "K": len(raw_tape),
+            "sigma": sig,
+            "calls": st["calls"],
+            "x0_events": st.get("mid_shear_x_zero_events", 0),
+        }
+    record_inner_witness(6)
+    check(
+        r4_mul_ok
+        and r4_mul_summary["msb1_sig0"] == {"K": 54, "sigma": 0, "calls": 1281, "x0_events": 12}
+        and r4_mul_summary["msb1_sig32768"] == {"K": 54, "sigma": 32768, "calls": 1281, "x0_events": 10}
+        and r4_mul_summary["opt13_k40_adv"] == {"K": 40, "sigma": 4096, "calls": 1281, "x0_events": 6},
+        "sec5_genr_r4_v44520_h1_3reg_mul_calls1281_msb1_and_opt13_x0_pinned",
+    )
+
+    tape_r4_reg = [55134] * 28 + [0] * 26
+    snap_r4_reg = list(tape_r4_reg)
+    sig0_r4 = eng_r4_msb.find_mask(tape_r4_reg, 27)
+    act0_r4 = eng_r4_msb.active_indices(tape_r4_reg, sig0_r4)
+    rsl_r4 = (act0_r4[:9], act0_r4[9:18], act0_r4[18:27])
+    rc_r4_f = eng_r4_msb.mul_node_reused_3reg(f_tabs24, ("leaf", 0), 1, rsl_r4, 0, 1, 2, tape_r4_reg, sig0_r4)
+    act_mid_r4 = eng_r4_msb.active_indices(tape_r4_reg, sig0_r4)
+    sig_mid_r4 = eng_r4_msb.find_mask(tape_r4_reg, 27)
+    mid_slot0 = tape_r4_reg[0]
+    rc_r4_i = eng_r4_msb.mul_node_reused_3reg(f_tabs24, ("leaf", 0), 209, rsl_r4, 0, 1, 2, tape_r4_reg, sig0_r4)
+    sig_fin_r4 = eng_r4_msb.find_mask(tape_r4_reg, 27)
+    check(
+        sig0_r4 == 32768 and rc_r4_f == 0 and mid_slot0 == 33084
+        and act_mid_r4 == act0_r4
+        and sig_mid_r4 == 0 and sig_mid_r4 != sig0_r4
+        and rc_r4_i == 0 and tape_r4_reg == snap_r4_reg and sig_fin_r4 == 32768,
+        "sec5_genr_r4_v44520_fixed_stored_mask_invariant_vs_canonical_shift",
+    )
+
+    # Live r = 4 (V_44520) zero-clean-target U_root_rev (512 child calls/invocation),
+    # across msb1, opt13, AND independently probed at alternative primitive root gamma = 41!
+    r4_root_ok = True
+    for eng_cur, raw_tape in (
+        (eng_r4_msb, [0] * 54),
+        (eng_r4_msb, [65535] * 54),
+        (eng_r4_opt, [44520 + (t * 101) % 21000 for t in range(40)]),
+        (eng_r4_g41, [50000 + (t * 29) % 15000 for t in range(54)]),
+    ):
+        buf = list(raw_tape)
+        snap = list(raw_tape)
+        sig = eng_cur.find_mask(buf, 27)
+        act = eng_cur.active_indices(buf, sig)
+        rsl = (act[:9], act[9:18], act[18:27])
+        out_b = [0]
+        st_r = {"calls": 0}
+        a1_f, ad_f = eng_cur.root_extract_rev_3reg(
+            f_tabs24, t24_a, out_b, rsl, buf, sig, stats=st_r, check_active_ref=act,
+        )
+        if out_b[0] != want24_a or a1_f != 0 or ad_f != (0,) or st_r["calls"] != 512 or buf != snap:
+            r4_root_ok = False
+        a1_i, ad_i = eng_cur.root_extract_rev_3reg(
+            f_tabs24, t24_a, out_b, rsl, buf, sig, check_active_ref=act,
+        )
+        if out_b[0] != 0 or a1_i != 0 or ad_i != (0,) or buf != snap or (sig ^ eng_cur.find_mask(buf, 27)) != 0:
+            r4_root_ok = False
+    record_inner_witness(8)
+    check(r4_root_ok, "sec5_genr_r4_v44520_zero_clean_target_U_root_rev_calls512_incl_gamma41_probe")
+
+    r4_cats = (
+        tuple([t * 19 for t in range(54)]),
+        tuple([50000 + (t * 23) % 15000 for t in range(54)]),
+    )
+    r4_beta = (QO_INV_SQRT2, qo_mul(QO_OMEGA, QO_INV_SQRT2))
+    r4_st_mid = {}
+    r4_st_kick = {}
+    r4_coh_ok = True
+    for ix, (tr, want_r) in enumerate(((t24_a, want24_a), (t24_b, want24_b))):
+        for ic, ct in enumerate(r4_cats):
+            amp = qo_mul(QO_INV_SQRT2, r4_beta[ic])
+            buf = list(ct)
+            sig = eng_r4_msb.find_mask(buf, 27)
+            act = eng_r4_msb.active_indices(buf, sig)
+            rsl = (act[:9], act[9:18], act[18:27])
+            out_b = [0]
+            a1_1, ad_1 = eng_r4_msb.root_extract_rev_3reg(
+                f_tabs24, tr, out_b, rsl, buf, sig, check_active_ref=act,
+            )
+            cat_mid = tuple(buf)
+            sig_un1 = sig ^ eng_r4_msb.find_mask(cat_mid, 27)
+            if out_b[0] != want_r or a1_1 != 0 or ad_1 != (0,) or sig_un1 != 0 or cat_mid != ct:
+                r4_coh_ok = False
+            r4_st_mid[((ix, out_b[0], a1_1, ad_1, sig_un1), cat_mid)] = qo_add(
+                r4_st_mid.get(((ix, out_b[0], a1_1, ad_1, sig_un1), cat_mid), QO_ZERO), amp
+            )
+            ph = out_b[0] & 1
+            amp_p = qo_neg(amp) if ph else amp
+            a1_2, ad_2 = eng_r4_msb.root_extract_rev_3reg(
+                f_tabs24, tr, out_b, rsl, buf, sig, check_active_ref=act,
+            )
+            cat_fin = tuple(buf)
+            sig_un2 = sig ^ eng_r4_msb.find_mask(cat_fin, 27)
+            r4_st_kick[((ix, out_b[0], a1_2, ad_2, sig_un2), cat_fin)] = qo_add(
+                r4_st_kick.get(((ix, out_b[0], a1_2, ad_2, sig_un2), cat_fin), QO_ZERO), amp_p
+            )
+    record_inner_witness(8)
+    rho_r4 = _reduced_cat_dm_from_branch_dict(r4_st_mid, {r4_cats[0]: 0, r4_cats[1]: 1}, 2)
+    r4_kb_ok = all(
+        r4_st_kick.get(((ix, 0, 0, (0,), 0), r4_cats[ic]), QO_ZERO)
+        == qo_mul(qo_neg(QO_INV_SQRT2) if (ix == 1) else QO_INV_SQRT2, r4_beta[ic])
+        for ix in range(2) for ic in range(2)
+    ) and len(r4_st_kick) == 4
+    check(
+        r4_coh_ok
+        and dm_pure_fidelity_qo(rho_r4, r4_beta) == QO_ONE
+        and dm_purity_qo(rho_r4) == QO_ONE
+        and r4_kb_ok,
+        "sec5_genr_r4_v44520_4branch_coherent_U_root_rev_fwd_kickback_inv_fid1",
+    )
+
+    buf_nc = [0] * 54
+    sig_nc = eng_r4_msb.find_mask(buf_nc, 27)
+    act_nc = eng_r4_msb.active_indices(buf_nc, sig_nc)
+    rsl_nc = (act_nc[:9], act_nc[9:18], act_nc[18:27])
+    bad_dec211 = eng_r4_msb.dec_c[:15] + (0,)
+    out_nc1 = [0]
+    a1_nc1, _ = eng_r4_msb.root_extract_rev_3reg(f_tabs24, t24_a, out_nc1, rsl_nc, list(buf_nc), sig_nc, dec_override=bad_dec211)
+    bad_u = list(mv210_24["U_nz"])
+    bad_u[0] = ((0, 2),) + tuple((l, c) for (l, c) in bad_u[0] if l != 0)
+    out_nc2 = [0]
+    a1_nc2, _ = eng_r4_msb.root_extract_rev_3reg(f_tabs24, t24_a, out_nc2, rsl_nc, list(buf_nc), sig_nc, u_override=tuple(bad_u))
+    check(
+        (a1_nc1 == -1 or out_nc1[0] != want24_a)
+        and (a1_nc2 == -1 or out_nc2[0] != want24_a),
+        "sec5_genr_negctrls_r4_v44520_omitted_c15_and_nonS210_corrupt_output",
+    )
+
+    # 4. 4-Prime Global Integer Crossover at (3, 2, 1, 1), n = 5040 + Colex Streaming + Balanced Cascade
+    N_210, d_210, w_210 = grolmusz_general_dim_and_N(5040, (2, 3, 5, 7), (3, 2, 1, 1))
+    bf15 = binom_int(d_210 + 15, 15)
+    d30_opt, p30_opt, stop30, t30_1, t30_2, chk30, tie30 = prove_exact_specified_grolmusz_global_min(N_210, (2, 3, 5))
+    d6_opt, p6_opt, stop6, t6_1, t6_2, chk6, tie6 = prove_exact_specified_grolmusz_global_min(N_210, (2, 3))
+    n_lb_210 = ilog2_ceil(N_210)
+    check(
+        w_210 == 2520
+        and N_210.bit_length() == 5034
+        and d_210 == 10284911256951922088217391 and d_210.bit_length() == 84
+        and bf15.bit_length() == 1207
+        and (N_210.bit_length() - bf15.bit_length()) == 3827
+        and stop30 <= (n_lb_210 // 2)
+        and t30_1 > d30_opt and t30_1.bit_length() == 161
+        and t30_2 > d30_opt and t30_2.bit_length() == 5031
+        and d30_opt == 14599984316887866931719724300488072852116938961
+        and d30_opt.bit_length() == 154
+        and (d30_opt.bit_length() - d_210.bit_length()) == 70
+        and (d30_opt // d_210) == 1419553747439409346335
+        and p30_opt == (3, 2, 1, 2219395)
+        and stop30 == 17 and chk30 == 8 and tie30 == 1
+        and stop6 <= (n_lb_210 // 2)
+        and t6_1 > d6_opt and t6_1.bit_length() == 333
+        and t6_2 > d6_opt and t6_2.bit_length() == 5031
+        and d6_opt.bit_length() == 328
+        and (d6_opt.bit_length() - d_210.bit_length()) == 244
+        and p6_opt == (5, 3, 18616)
+        and stop6 == 40 and chk6 == 15 and tie6 == 1,
+        "sec4_genr_exact_4prime_global_crossover_n5040_unique_vs_bf15_m30_and_m6",
+    )
+
+    stream_mem_ok = True
+    for rk_chk in (0, 1, 15, 31):
+        ref_sub = colex_unrank_subset(rk_chk, 209, 212)
+        if len(ref_sub) != 209 or colex_rank_subset(ref_sub) != rk_chk:
+            stream_mem_ok = False
+        ref_set = frozenset(ref_sub)
+        for el in range(212):
+            if stream_colex_member(el, rk_chk, 209, 212) != (el in ref_set):
+                stream_mem_ok = False
+                break
+    stream_ranks = (0, 1, 5, 11, 20, 31)
+    stream_mv_ok = True
+    for rk_a in stream_ranks:
+        for rk_b in stream_ranks:
+            inter_sz = stream_colex_intersection_size(rk_a, rk_b, 209, 212)
+            ip_p = grolmusz_general_poly(inter_sz, (2, 3, 5, 7), (1, 1, 1, 1), m210, idems210)
+            if rk_a == rk_b:
+                if ip_p != 0:
+                    stream_mv_ok = False
+            elif ip_p not in S210:
+                stream_mv_ok = False
+    record_inner_witness(4 * 212 + 36)
+    check(stream_mem_ok and stream_mv_ok, "sec4_genr_streaming_colex_membership_and_mv_pairs_m210_n212")
+
+    bal_r_table = {}
+    bal_r_ok = True
+    prime_tuples = ((2, 3), (2, 3, 5), (2, 3, 5, 7), (2, 3, 5, 7, 11))
+    exact_L = 100000
+    row_bits = []
+    for p_tup in prime_tuples:
+        r_cur = len(p_tup)
+        M_val = p_tup[-1]
+        while (int_pow(M_val, r_cur) - 1) * ilog2_floor(M_val) < exact_L:
+            M_val += 1
+        if M_val > p_tup[-1] and (int_pow(M_val - 1, r_cur) - 1) * ilog2_floor(M_val - 1) >= exact_L:
+            bal_r_ok = False
+        exps = []
+        w_cur = 1
+        for p_j in p_tup:
+            a_j = 1
+            while int_pow(p_j, a_j) < M_val:
+                a_j += 1
+            exps.append(a_j)
+            w_cur *= int_pow(p_j, a_j)
+        n_cur = M_val * w_cur
+        r_max = max(int_pow(p_j, a_j) - 1 for p_j, a_j in zip(p_tup, exps))
+        d_exact = sum(binom_int(n_cur, s_deg) for s_deg in ({0} | {int_pow(p_j, a_j) - 1 for p_j, a_j in zip(p_tup, exps)}))
+        n_lb_bits = (w_cur - 1) * ilog2_floor(M_val)
+        if n_lb_bits < exact_L or r_max >= (n_cur // 2):
+            bal_r_ok = False
+        row_bits.append(d_exact.bit_length())
+        bal_r_table[f"L100k_r{r_cur}"] = (M_val, tuple(exps), n_cur, d_exact.bit_length(), n_lb_bits)
+    if not (row_bits[2] < row_bits[1] < row_bits[0] and row_bits[3] < row_bits[1]):
+        bal_r_ok = False
+
+    L_big = 1 << 30
+    big_ubs = []
+    for p_tup in prime_tuples:
+        r_cur = len(p_tup)
+        lo_m, hi_m = p_tup[-1], 2
+        while (int_pow(hi_m, r_cur) - 1) * ilog2_floor(hi_m) < L_big:
+            hi_m *= 2
+        while lo_m < hi_m:
+            mid_m = (lo_m + hi_m) // 2
+            if (int_pow(mid_m, r_cur) - 1) * ilog2_floor(mid_m) >= L_big:
+                hi_m = mid_m
+            else:
+                lo_m = mid_m + 1
+        M_val = lo_m
+        exps = []
+        w_cur = 1
+        for p_j in p_tup:
+            a_j = 1
+            while int_pow(p_j, a_j) < M_val:
+                a_j += 1
+            exps.append(a_j)
+            w_cur *= int_pow(p_j, a_j)
+        n_cur = M_val * w_cur
+        r_max = max(int_pow(p_j, a_j) - 1 for p_j, a_j in zip(p_tup, exps))
+        ub_bits = ilog2_ceil(r_cur + 1) + r_max * ilog2_ceil(n_cur)
+        big_ubs.append(ub_bits)
+        bal_r_table[f"L2p30_r{r_cur}_ub"] = (M_val, tuple(exps), ub_bits)
+    if not (big_ubs[3] < big_ubs[2] < big_ubs[1] < big_ubs[0]):
+        bal_r_ok = False
+    check(bal_r_ok, "sec4_genr_balanced_family_scaling_r2_to_r5_monotone_cascade", category="tradeoff_probe")
+
+    records.append(f"DEC:{dec_summary}|XOVER:d210_{d_210.bit_length()}b_d30_{d30_opt.bit_length()}b_d6_{d6_opt.bit_length()}b|R4MUL:{r4_mul_summary}")
+    return {
+        "dec211_coeffs": dec211_exact,
+        "mask_table": mask_table,
+        "r4_mul_summary": r4_mul_summary,
+        "crossover_n5040_a3211": {
+            "N210_bits": N_210.bit_length(),
+            "d210_exact": d_210,
+            "d210_bits": d_210.bit_length(),
+            "bf15_bits": bf15.bit_length(),
+            "bf15_diff_bits": N_210.bit_length() - bf15.bit_length(),
+            "d30_global_min_exact": d30_opt,
+            "d30_global_min_bits": d30_opt.bit_length(),
+            "d30_diff_bits": d30_opt.bit_length() - d_210.bit_length(),
+            "d30_opt_params": p30_opt,
+            "d30_stop": stop30,
+            "d30_checked": chk30,
+            "d6_global_min_bits": d6_opt.bit_length(),
+            "d6_opt_params": p6_opt,
+            "d6_stop": stop6,
+            "d6_checked": chk6,
+        },
+        "balanced_r2_to_r5_table": bal_r_table,
+        "digest": sha256("|".join(records).encode("utf-8")).hexdigest()[:16],
+    }
+
+
+# ===========================================================================
+# MODULE 7 (SECTION 5.4): QUALIFIED FINITE MODEL-A TOY TM, GATHER GADGET,
+#            FINITE BIJECTIVE BENNETT XOR CLEANUP, & SCHEDULE-DESCRIPTOR SUITE
+# ===========================================================================
+
+TOY_TM_DELTA = {
+    (0, 0): (3, 1, 1),
+    (0, 1): (2, 0, 1),
+    (1, 0): (2, 0, 1),
+    (1, 1): (3, 1, 1),
+    (2, 0): (0, 1, -1),
+    (2, 1): (1, 0, 1),
+    (3, 0): (1, 0, -1),
+    (3, 1): (0, 1, 1),
+}
+
+
+def run_toy_tm_direct(x_int):
+    """Direct 4-step execution of strictly block-respecting 1-tape TM M_toy on 4-bit input x."""
+    tape = [(x_int >> k) & 1 for k in range(4)]
+    st = 0
+    pos = 0
+    blk2_idx = None
+    for step in range(4):
+        if step == 2:
+            blk2_idx = pos // 2
+        st, w, mv = TOY_TM_DELTA[(st, tape[pos])]
+        tape[pos] = w
+        pos += mv
+    accept = 1 if st == 1 else 0
+    return accept, blk2_idx, tuple(tape), st
+
+
+def toy_tm_delta_rev_gate_circuit(st_q, sym_q):
+    """Exact 4-gate branchless reversible boolean circuit matching TOY_TM_DELTA on all 8/8 entries."""
+    p = (st_q >> 1) & 1
+    qb = st_q & 1
+    s = sym_q & 1
+    w_o = qb ^ s ^ 1
+    nst_o = ((p ^ 1) << 1) | (w_o ^ p)
+    mv_o = 1 - ((p & (1 ^ s)) << 1)
+    return nst_o, w_o, mv_o
+
+
+def bennett_rev_block_sim_bijective(blk_bits_2, st_in_bit, valid_in_bit=1, tracer=None):
+    """Finite b=2 bijective Bennett reversible block simulator with XOR history storage and erasure."""
+    c0 = blk_bits_2 & 1
+    c1 = (blk_bits_2 >> 1) & 1
+    st = st_in_bit & 1
+    off = 0
+    val = valid_in_bit & 1
+
+    h_st0 = 0 ^ st
+    h_off0 = 0 ^ off
+    is_off1 = 1 if off == 1 else 0
+    h_sym0 = 0 ^ ((1 - is_off1) * c0 + is_off1 * c1)
+    h_val0 = 0 ^ val
+    p0 = (h_st0 >> 1) & 1
+    w0 = (h_st0 & 1) ^ h_sym0 ^ 1
+    nst0 = ((p0 ^ 1) << 1) | (w0 ^ p0)
+    mv0 = 1 - ((p0 & (1 ^ h_sym0)) << 1)
+    ok0 = 1 if (0 <= h_off0 <= 1) else 0
+    st ^= h_st0 ^ nst0
+    c0 ^= (1 if h_off0 == 0 else 0) * (h_sym0 ^ w0)
+    c1 ^= (1 if h_off0 == 1 else 0) * (h_sym0 ^ w0)
+    off += mv0
+    val ^= h_val0 ^ (h_val0 & ok0)
+    if tracer is not None:
+        tracer.emit(b"BIJ_BENNETT_STEP_FWD", b"\x00")
+
+    h_st1 = 0 ^ st
+    h_off1 = 0 ^ off
+    is_off1 = 1 if off == 1 else 0
+    h_sym1 = 0 ^ ((1 - is_off1) * c0 + is_off1 * c1)
+    h_val1 = 0 ^ val
+    p1 = (h_st1 >> 1) & 1
+    w1 = (h_st1 & 1) ^ h_sym1 ^ 1
+    nst1 = ((p1 ^ 1) << 1) | (w1 ^ p1)
+    mv1 = 1 - ((p1 & (1 ^ h_sym1)) << 1)
+    ok1 = 1 if (0 <= h_off1 <= 1) else 0
+    st ^= h_st1 ^ nst1
+    c0 ^= (1 if h_off1 == 0 else 0) * (h_sym1 ^ w1)
+    c1 ^= (1 if h_off1 == 1 else 0) * (h_sym1 ^ w1)
+    off += mv1
+    val ^= h_val1 ^ (h_val1 & ok1)
+    if tracer is not None:
+        tracer.emit(b"BIJ_BENNETT_STEP_FWD", b"\x01")
+
+    new_blk = c0 | (c1 << 1)
+    st_out = st & 1
+    cross_next = 1 if off == 2 else 0
+    valid_out = val
+    if tracer is not None:
+        tracer.emit(b"BIJ_BENNETT_COPY_OUT", b"\x00")
+
+    p1r = (h_st1 >> 1) & 1
+    w1r = (h_st1 & 1) ^ h_sym1 ^ 1
+    nst1r = ((p1r ^ 1) << 1) | (w1r ^ p1r)
+    mv1r = 1 - ((p1r & (1 ^ h_sym1)) << 1)
+    ok1r = 1 if (0 <= h_off1 <= 1) else 0
+    val ^= h_val1 ^ (h_val1 & ok1r)
+    off -= mv1r
+    c0 ^= (1 if h_off1 == 0 else 0) * (h_sym1 ^ w1r)
+    c1 ^= (1 if h_off1 == 1 else 0) * (h_sym1 ^ w1r)
+    st ^= h_st1 ^ nst1r
+    h_val1 ^= val
+    is_off1 = 1 if off == 1 else 0
+    h_sym1 ^= (1 - is_off1) * c0 + is_off1 * c1
+    h_off1 ^= off
+    h_st1 ^= st
+    if tracer is not None:
+        tracer.emit(b"BIJ_BENNETT_STEP_REV", b"\x01")
+
+    p0r = (h_st0 >> 1) & 1
+    w0r = (h_st0 & 1) ^ h_sym0 ^ 1
+    nst0r = ((p0r ^ 1) << 1) | (w0r ^ p0r)
+    mv0r = 1 - ((p0r & (1 ^ h_sym0)) << 1)
+    ok0r = 1 if (0 <= h_off0 <= 1) else 0
+    val ^= h_val0 ^ (h_val0 & ok0r)
+    off -= mv0r
+    c0 ^= (1 if h_off0 == 0 else 0) * (h_sym0 ^ w0r)
+    c1 ^= (1 if h_off0 == 1 else 0) * (h_sym0 ^ w0r)
+    st ^= h_st0 ^ nst0r
+    h_val0 ^= val
+    is_off1 = 1 if off == 1 else 0
+    h_sym0 ^= (1 - is_off1) * c0 + is_off1 * c1
+    h_off0 ^= off
+    h_st0 ^= st
+    if tracer is not None:
+        tracer.emit(b"BIJ_BENNETT_STEP_REV", b"\x00")
+
+    hist_rem = ((h_st0, h_off0, h_sym0, h_val0), (h_st1, h_off1, h_sym1, h_val1))
+    if (
+        c0 != (blk_bits_2 & 1) or c1 != ((blk_bits_2 >> 1) & 1)
+        or st != (st_in_bit & 1) or off != 0 or val != (valid_in_bit & 1)
+        or hist_rem != ((0, 0, 0, 0), (0, 0, 0, 0))
+    ):
+        raise RuntimeError("BIJECTIVE_BENNETT_UNCOMPUTE_FAILED")
+    return new_blk, st_out, cross_next, valid_out, hist_rem
+
+
+def toy_tm_total_oracle(tag, pi_graph, i_val, j_val, tracer=None):
+    """Total branchless bijective block-summary oracle defined on all (i, j) in {0..11}^2."""
+    if tag == 1:
+        dom_ok = (1 if i_val < 4 else 0) & (1 if j_val == 0 else 0)
+        in_blk = i_val & 3
+        new_b0, st1, cross, v_out, _ = bennett_rev_block_sim_bijective(in_blk, 0, dom_ok, tracer=tracer)
+        match_pi = 1 if cross == pi_graph else 0
+        ok_f = v_out & match_pi
+        return ok_f * (1 + 4 * st1 + new_b0)
+    dom_ok = (1 if (1 <= i_val <= 8) else 0) & (1 if j_val < 4 else 0)
+    code = (i_val - 1) & 7
+    st1 = (code >> 2) & 1
+    upd_b0 = code & 3
+    is_pi1 = 1 if pi_graph == 1 else 0
+    active_blk = (1 - is_pi1) * upd_b0 + is_pi1 * (j_val & 3)
+    _, st2, _, v_out, _ = bennett_rev_block_sim_bijective(active_blk, st1, dom_ok, tracer=tracer)
+    return v_out * (2 - st2)
+
+
+def build_toy_tm_treeeval_ftabs(pi_graph):
+    """Materialize finite 12x12 oracle tables from toy_tm_total_oracle for 64/64 classical checks."""
+    return {
+        1: tuple(tuple(toy_tm_total_oracle(1, pi_graph, i, j, tracer=None) for j in range(12)) for i in range(12)),
+        2: tuple(tuple(toy_tm_total_oracle(2, pi_graph, i, j, tracer=None) for j in range(12)) for i in range(12)),
+    }
+
+
+def compute_hpr_uniform_params(T_val, primes, n_len=16, k_tapes=1, c_w=2):
+    """Uniform O(log T)-space parameter generator over valid candidates T >= max(n, 16)
+    with b(T) = ceil(sqrt(T)), instantiated here with Williams Lemma 2.1's (k+1)-tape /
+    fan-in (k+2) / linear-overhead c_w parameters (distinct from HPR Thm. 5.1's general
+    machine-dependent constants r(M), c(M))."""
+    if T_val < max(n_len, 16):
+        raise ValueError("HPR_CANDIDATE_T_BELOW_DOMAIN")
+    b = ceil_isqrt(T_val)
+    if ilog2_ceil(T_val) > b or b > T_val:
+        raise RuntimeError("HPR_BLOCK_DOMAIN_VIOLATION")
+    tapes_br = k_tapes + 1
+    fan_in = tapes_br + 1
+    gather_depth = ilog2_ceil(fan_in)
+    B = ceil_div_int(c_w * T_val, b)
+    h_bin = B * gather_depth
+    r = len(primes)
+    L_b = max(8, 2 * fan_in * b)
+    M = primes[-1]
+    while (int_pow(M, r) - 1) * ilog2_floor(M) < L_b:
+        M += 1
+    exps = []
+    w = 1
+    for p in primes:
+        a = 1
+        while int_pow(p, a) < M:
+            a += 1
+        exps.append(a)
+        w *= int_pow(p, a)
+    n_mv = M * w
+    return {
+        "T": T_val, "b": b, "B": B, "tapes_br": tapes_br, "fan_in": fan_in,
+        "gather_depth": gather_depth, "h_bin": h_bin, "L_b": L_b,
+        "M": M, "exps": tuple(exps), "w": w, "n_mv": n_mv,
+    }
+
+
+def run_variable_time_tm_halting_oracle(x_bits, T_cand, c_w=2):
+    """Finite variable-halting-time countdown doubling & reversible flag-cleanup witness
+    (halting at t_M(x) = n + val(x[0..min(7,n)-1]) + 1 with c_w sub-steps per step;
+    disclosed explicitly as a finite countdown doubling witness, not an implementation
+    of Williams Lemma 2.1's extra-tape spatial-block machine)."""
+    n = len(x_bits)
+    b = ceil_isqrt(T_cand)
+    B = ceil_div_int(c_w * T_cand, b)
+    horizon = B * b
+    delay = 0
+    for j in range(min(7, n)):
+        delay |= (x_bits[j] << j)
+    pos = 0
+    par = 0
+    phase = 0
+    halted = 0
+    accept = 0
+    sub_step = 0
+    for _ in range(horizon):
+        if halted:
+            continue
+        sub_step += 1
+        if sub_step < c_w:
+            continue
+        sub_step = 0
+        if phase == 0:
+            par ^= x_bits[pos]
+            pos += 1
+            if pos == n:
+                phase = 1
+        elif phase == 1:
+            if delay == 0:
+                halted = 1
+                accept = par
+            else:
+                delay -= 1
+    return halted, accept
+
+
+def run_module_7_finite_model_a_toy_tm_suite():
+    set_section("M7_SEC5_FINITE_MODEL_A_TOY_TM_AND_GATHER_SUITE")
+    records = []
+
+    # 1. Uniform parameter generation to T = 2^20 + domain guard + countdown doubling & flag cleanup
+    param_ok = True
+    for log_T in (4, 8, 12, 16, 20):
+        T_v = 1 << log_T
+        pm = compute_hpr_uniform_params(T_v, (2, 3, 5, 7), n_len=16, k_tapes=1, c_w=2)
+        b_want = 1 << (log_T // 2)
+        if pm["b"] != b_want or pm["B"] != 2 * b_want or pm["tapes_br"] != 2 or pm["fan_in"] != 3:
+            param_ok = False
+        if (pm["w"] - 1) * ilog2_floor(pm["M"]) < pm["L_b"]:
+            param_ok = False
+    domain_guard_ok = False
+    try:
+        compute_hpr_uniform_params(64, (2, 3, 5, 7), n_len=100)
+    except ValueError:
+        domain_guard_ok = True
+
+    doub_ok = True
+    doub_trace = {}
+    for x4_int in range(16):
+        small_x = tuple((x4_int >> j) & 1 for j in range(4))
+        small_h, small_a = run_variable_time_tm_halting_oracle(small_x, 32, c_w=2)
+        if small_h != 1 or small_a != (sum(small_x) & 1):
+            doub_ok = False
+
+    for delay_v in (0, 8, 25, 60, 120):
+        xb = tuple(((delay_v >> j) & 1) if j < 7 else (1 if j == 15 else 0) for j in range(16))
+        want_par = sum(xb) & 1
+        n_len = len(xb)
+        k_0 = max(ilog2_ceil(n_len), 4)
+        k_exp = k_0
+        done = 0
+        while done == 0:
+            T_cand = 1 << k_exp
+            h_f, _ = run_variable_time_tm_halting_oracle(xb, T_cand, c_w=2)
+            done ^= h_f
+            if done == 0:
+                k_exp += 1
+        T_stop = 1 << k_exp
+        h_r, a_r = run_variable_time_tm_halting_oracle(xb, T_stop, c_w=2)
+        ans_d = 0 ^ a_r
+        done ^= h_r
+        while k_exp > k_0:
+            k_exp -= 1
+            h_prev, _ = run_variable_time_tm_halting_oracle(xb, 1 << k_exp, c_w=2)
+            if h_prev != 0:
+                doub_ok = False
+        k_exp ^= k_0
+        t_true = n_len + delay_v + 1
+        if ans_d != want_par or done != 0 or k_exp != 0 or not (T_stop >= max(n_len, 16) and T_stop < 2 * max(t_true, 16)):
+            doub_ok = False
+        doub_trace[delay_v] = (t_true, T_stop, ans_d)
+    record_inner_witness(len(doub_trace) + 16)
+    check(param_ok and domain_guard_ok and doub_ok, "sec5_modela_hpr_params_to_2p20_and_countdown_doubling_cleanup")
+
+    # 2. M_toy block-respecting + 4-gate circuit + finite b=2 bijective Bennett + malformed oracle
+    direct_table = {}
+    graph_acc_counts = {(0, 0): 0, (0, 1): 0, (1, 0): 0, (1, 1): 0}
+    strictly_blk_resp = True
+    for x in range(16):
+        acc, true_pi, _, _ = run_toy_tm_direct(x)
+        direct_table[x] = (acc, true_pi)
+        graph_acc_counts[(true_pi, acc)] += 1
+        t_chk = [(x >> k) & 1 for k in range(4)]
+        st_c, pos_c = 0, 0
+        for step_c in range(4):
+            if step_c < 2 and pos_c not in (0, 1):
+                strictly_blk_resp = False
+            if step_c >= 2 and pos_c not in (2 * true_pi, 2 * true_pi + 1):
+                strictly_blk_resp = False
+            st_c, w_c, mv_c = TOY_TM_DELTA[(st_c, t_chk[pos_c])]
+            t_chk[pos_c] = w_c
+            pos_c += mv_c
+    check(
+        strictly_blk_resp and graph_acc_counts == {(0, 0): 4, (0, 1): 4, (1, 0): 4, (1, 1): 4},
+        "sec5_modela_toy_tm_strictly_block_respecting_balanced_4_4_4_4",
+    )
+
+    bennett_bij_ok = True
+    for blk_in in range(4):
+        for st_in in (0, 1):
+            for vin in (0, 1):
+                nb, so, cr, vo, hrem = bennett_rev_block_sim_bijective(blk_in, st_in, vin)
+                c_dir = [blk_in & 1, (blk_in >> 1) & 1]
+                s_dir, p_dir = st_in, 0
+                for _ in range(2):
+                    s_dir, w_d, mv_d = TOY_TM_DELTA[(s_dir, c_dir[p_dir])]
+                    c_dir[p_dir] = w_d
+                    p_dir += mv_d
+                if (
+                    nb != (c_dir[0] | (c_dir[1] << 1)) or so != s_dir
+                    or cr != (1 if p_dir == 2 else 0) or vo != vin
+                    or hrem != ((0, 0, 0, 0), (0, 0, 0, 0))
+                ):
+                    bennett_bij_ok = False
+    malform_traces = set()
+    for tag_t, i_t, j_t, want_m in ((1, 10, 0, 0), (1, 2, 5, 0), (2, 0, 1, 0), (2, 11, 2, 0), (2, 3, 9, 0)):
+        tr_m = ReversibleGateTracer()
+        got_m = toy_tm_total_oracle(tag_t, 0, i_t, j_t, tracer=tr_m)
+        if got_m != want_m:
+            bennett_bij_ok = False
+        malform_traces.add((tag_t, tr_m.digest()))
+    tr_v1 = ReversibleGateTracer()
+    toy_tm_total_oracle(1, 0, 0, 0, tracer=tr_v1)
+    tr_v2 = ReversibleGateTracer()
+    toy_tm_total_oracle(2, 0, 1, 0, tracer=tr_v2)
+    malform_sync_ok = (len(malform_traces) == 2 and (1, tr_v1.digest()) in malform_traces and (2, tr_v2.digest()) in malform_traces)
+    record_inner_witness(16 + 5)
+    delta_ckt_ok = all(
+        toy_tm_delta_rev_gate_circuit(st_q, sym_q) == TOY_TM_DELTA[(st_q, sym_q)]
+        for st_q in range(4) for sym_q in range(2)
+    )
+    check(delta_ckt_ok and bennett_bij_ok and malform_sync_ok, "sec5_modela_finite_b2_bijective_bennett_and_malformed_oracle")
+
+    # 3. Executable HPR Lemma 3.6 Binary Gather-Gadget Conversion (27/27 + 3/3 live V_48)
+    mv6_12 = build_crt_sum_general_mv((2, 3), (2, 3), use_extra_row=True)
+    eng_v48 = GeneralCatalyticMVEngine((2, 3), 7, 3, mv6_12, mask_mode="optimal")
+
+    def _f3_target(x0, x1, x2):
+        return (x0 + 2 * x1 + 3 * x2 + (x0 ^ x2)) % 12
+
+    f_gather = tuple(
+        tuple((3 * i + j) if (i < 3 and j < 3) else 0 for j in range(12))
+        for i in range(12)
+    )
+    f_eval3 = tuple(
+        tuple(_f3_target(i // 3, i % 3, j) if (i < 9 and j < 3) else 0 for j in range(12))
+        for i in range(12)
+    )
+    ftabs_l36 = {1: f_gather, 2: f_eval3}
+    l36_sem_ok = True
+    for x0 in range(3):
+        for x1 in range(3):
+            for x2 in range(3):
+                g_val = f_gather[x0][x1]
+                if f_eval3[g_val][x2] != _f3_target(x0, x1, x2):
+                    l36_sem_ok = False
+    l36_cat_ok = True
+    buf_l36 = [63] * 20
+    snap_l36 = list(buf_l36)
+    sig_l36 = eng_v48.find_mask(buf_l36, 15)
+    act_l36 = eng_v48.active_indices(buf_l36, sig_l36)
+    rsl_l36 = (act_l36[:5], act_l36[5:10], act_l36[10:15])
+    for x0, x1, x2 in ((0, 1, 2), (2, 0, 1), (2, 2, 2)):
+        nd_l36 = ("int", 2, ("int", 1, ("leaf", x0), ("leaf", x1)), ("leaf", x2))
+        ob = [0]
+        a1_l, ad_l = eng_v48.root_extract_rev_3reg(ftabs_l36, nd_l36, ob, rsl_l36, buf_l36, sig_l36, check_active_ref=act_l36)
+        if ob[0] != _f3_target(x0, x1, x2) or a1_l != 0 or ad_l != (0, 0) or buf_l36 != snap_l36:
+            l36_cat_ok = False
+    record_inner_witness(27 + 3)
+    check(l36_sem_ok and l36_cat_ok, "sec5_modela_executable_hpr_lemma36_gather_gadget_live_v48")
+
+    # 4. Full 64/64 Cartesian Classical Compiled Toy TM Matrix + mult-2 counter + missing-graph negctrl
+    ftabs_by_pi = {pi: build_toy_tm_treeeval_ftabs(pi) for pi in (0, 1)}
+
+    def _run_compiled_toy_tm_fast(x_int, tape_buf, pi_list=(0, 1)):
+        sig = eng_v48.find_mask(tape_buf, 15)
+        act = eng_v48.active_indices(tape_buf, sig)
+        rsl = (act[:5], act[5:10], act[10:15])
+        blk0_init = x_int & 3
+        blk1_init = (x_int >> 2) & 3
+        tree_nd = ("int", 2, ("int", 1, ("leaf", blk0_init), ("leaf", 0)), ("leaf", blk1_init))
+        cnt = 0
+        acc_ok = True
+        calls_tot = 0
+        for pi in pi_list:
+            out_b = [0]
+            st1 = {"calls": 0}
+            a1_1, ad_1 = eng_v48.root_extract_rev_3reg(ftabs_by_pi[pi], tree_nd, out_b, rsl, tape_buf, sig, stats=st1, check_active_ref=act)
+            calls_tot += st1["calls"]
+            if a1_1 != 0 or ad_1 != (0, 0):
+                acc_ok = False
+            cnt += 1 if out_b[0] == 1 else 0
+            st2 = {"calls": 0}
+            a1_2, ad_2 = eng_v48.root_extract_rev_3reg(ftabs_by_pi[pi], tree_nd, out_b, rsl, tape_buf, sig, stats=st2, check_active_ref=act)
+            calls_tot += st2["calls"]
+            if out_b[0] != 0 or a1_2 != 0 or ad_2 != (0, 0):
+                acc_ok = False
+        ans = 1 if cnt > 0 else 0
+        for pi in reversed(pi_list):
+            out_b = [0]
+            st3 = {"calls": 0}
+            a1_3, ad_3 = eng_v48.root_extract_rev_3reg(ftabs_by_pi[pi], tree_nd, out_b, rsl, tape_buf, sig, stats=st3, check_active_ref=act)
+            calls_tot += st3["calls"]
+            if a1_3 != 0 or ad_3 != (0, 0):
+                acc_ok = False
+            cnt -= 1 if out_b[0] == 1 else 0
+            st4 = {"calls": 0}
+            a1_4, ad_4 = eng_v48.root_extract_rev_3reg(ftabs_by_pi[pi], tree_nd, out_b, rsl, tape_buf, sig, stats=st4, check_active_ref=act)
+            calls_tot += st4["calls"]
+            if out_b[0] != 0 or a1_4 != 0 or ad_4 != (0, 0):
+                acc_ok = False
+        sig_rem = sig ^ eng_v48.find_mask(tape_buf, 15)
+        return ans, cnt, acc_ok, sig, sig_rem, calls_tot
+
+    adv_tapes_tm = (
+        [0] * 20,
+        [63] * 20,
+        [32] * 7 + [48] * 8 + [16] * 5,
+        [16, 32, 48] * 6 + [16, 32],
+    )
+    all64_ok = True
+    masks_seen_tm = set()
+    calls_seen_tm = set()
+    for x in range(16):
+        want_acc, _ = direct_table[x]
+        for ti in range(4):
+            buf = list(adv_tapes_tm[ti])
+            snap = list(buf)
+            ans, cnt_r, acc_ok, sig_u, sig_r, c_tot = _run_compiled_toy_tm_fast(x, buf, pi_list=(0, 1))
+            masks_seen_tm.add(sig_u)
+            calls_seen_tm.add(c_tot)
+            if ans != want_acc or cnt_r != 0 or (not acc_ok) or sig_r != 0 or buf != snap:
+                all64_ok = False
+    record_inner_witness(64)
+    check(
+        all64_ok and masks_seen_tm == {0, 16, 32, 48} and calls_seen_tm == {5376},
+        "sec5_modela_compiled_toy_tm_full_64of64_cartesian_matrix_calls5376",
+    )
+
+    acc_pi1_x = next(x for x in range(16) if direct_table[x] == (1, 1))
+    buf_m2 = list(adv_tapes_tm[1])
+    snap_m2 = list(buf_m2)
+    ans_m2, cnt_m2, acc_m2, _, sig_m2, _ = _run_compiled_toy_tm_fast(acc_pi1_x, buf_m2, pi_list=(0, 1, 1))
+    check(
+        ans_m2 == 1 and cnt_m2 == 0 and acc_m2 and sig_m2 == 0 and buf_m2 == snap_m2,
+        "sec5_modela_compiled_toy_tm_multiplicity2_reversible_counter_exact",
+    )
+
+    buf_nc_tm = list(adv_tapes_tm[0])
+    ans_nc_tm, cnt_nc_tm, _, _, _, _ = _run_compiled_toy_tm_fast(acc_pi1_x, buf_nc_tm, pi_list=(0,))
+    check(
+        ans_nc_tm == 0 and direct_table[acc_pi1_x] == (1, 1) and cnt_nc_tm == 0,
+        "sec5_modela_negctrl_missing_graph_pi1_fails_accepting_input",
+    )
+
+    # 5. Macroscopic Schedule-Descriptor Invariance & Coherent Restoration Witnesses (A, B, B')
+    coh_xs = (
+        next(x for x in range(16) if direct_table[x] == (0, 0)),
+        next(x for x in range(16) if direct_table[x] == (1, 0)),
+        next(x for x in range(16) if direct_table[x] == (0, 1)),
+        next(x for x in range(16) if direct_table[x] == (1, 1)),
+    )
+    coh_wants = tuple(direct_table[x][0] for x in coh_xs)
+    coh_alphas = (
+        qo_scale_frac(QO_ONE, FHALF),
+        qo_scale_frac(QO_OMEGA, FHALF),
+        qo_scale_frac(QO_I, FHALF),
+        qo_scale_frac(QO_OMEGA3, FHALF),
+    )
+    coh_cats = (tuple(adv_tapes_tm[0]), tuple(adv_tapes_tm[1]))
+    coh_betas = (QO_INV_SQRT2, qo_mul(QO_OMEGA, QO_INV_SQRT2))
+
+    # Witness (A): Height-1 scalar-streaming 8-branch coherent (275,806 recorded descriptors)
+    zm_wants = tuple(direct_table[x][1] for x in coh_xs)
+    zm_st_mid = {}
+    zm_st_kick = {}
+    zm_digests = set()
+    zm_gate_totals = set()
+    zm_ok = True
+    for ix, x_val in enumerate(coh_xs):
+        blk0_init = x_val & 3
+        nd_h1 = ("int", 1, ("leaf", blk0_init), ("leaf", 0))
+        for ic, ct in enumerate(coh_cats):
+            amp = qo_mul(coh_alphas[ix], coh_betas[ic])
+            buf = list(ct)
+            tr_f = ReversibleGateTracer()
+            sig_f, mhist_f = eng_v48.oblivious_find_mask_traced(buf, 15, tracer=tr_f, fine_trace=True)
+            act_f = eng_v48.active_indices(buf, sig_f)
+            out_b = [0]
+            a1_1, ad_1 = eng_v48.root_extract_rev_3reg_zero_mat_streaming_traced(
+                nd_h1, out_b, buf, sig_f,
+                lambda tg, iv, jv, tr_in: toy_tm_total_oracle(tg, 1, iv, jv, tracer=tr_in),
+                tracer=tr_f, check_active_ref=act_f, fine_trace=True,
+            )
+            ans_zm = 1 if out_b[0] > 0 else 0
+            tr_f.emit(b"REV_NZ_COPY_XOR", b"\x00")
+            a1_2, ad_2 = eng_v48.root_extract_rev_3reg_zero_mat_streaming_traced(
+                nd_h1, out_b, buf, sig_f,
+                lambda tg, iv, jv, tr_in: toy_tm_total_oracle(tg, 1, iv, jv, tracer=tr_in),
+                tracer=tr_f, check_active_ref=act_f, fine_trace=True,
+            )
+            s_rem_f, mh_rem_f, fnd_rem_f = eng_v48.oblivious_uncompute_mask_traced(
+                buf, 15, sig_f, mhist_f, tracer=tr_f, fine_trace=True,
+            )
+            zm_digests.add(tr_f.digest())
+            zm_gate_totals.add(tr_f.total_gates)
+            cat_mid = tuple(buf)
+            if (
+                ans_zm != zm_wants[ix] or out_b[0] != 0
+                or a1_1 != 0 or ad_1 != (0, 0) or a1_2 != 0 or ad_2 != (0, 0)
+                or s_rem_f != 0 or mh_rem_f != (0, 0, 0, 0) or fnd_rem_f != 0 or cat_mid != ct
+            ):
+                zm_ok = False
+            zm_st_mid[((ix, ans_zm), cat_mid)] = qo_add(zm_st_mid.get(((ix, ans_zm), cat_mid), QO_ZERO), amp)
+            amp_p = qo_neg(amp) if ans_zm else amp
+            tr_u = ReversibleGateTracer()
+            sig_u, mhist_u = eng_v48.oblivious_find_mask_traced(buf, 15, tracer=tr_u, fine_trace=True)
+            a1_3, ad_3 = eng_v48.root_extract_rev_3reg_zero_mat_streaming_traced(
+                nd_h1, out_b, buf, sig_u,
+                lambda tg, iv, jv, tr_in: toy_tm_total_oracle(tg, 1, iv, jv, tracer=tr_in),
+                tracer=tr_u, check_active_ref=act_f, fine_trace=True,
+            )
+            ans_zm_fin = ans_zm ^ (1 if out_b[0] > 0 else 0)
+            tr_u.emit(b"REV_NZ_COPY_XOR", b"\x00")
+            a1_4, ad_4 = eng_v48.root_extract_rev_3reg_zero_mat_streaming_traced(
+                nd_h1, out_b, buf, sig_u,
+                lambda tg, iv, jv, tr_in: toy_tm_total_oracle(tg, 1, iv, jv, tracer=tr_in),
+                tracer=tr_u, check_active_ref=act_f, fine_trace=True,
+            )
+            s_rem_u, mh_rem_u, fnd_rem_u = eng_v48.oblivious_uncompute_mask_traced(
+                buf, 15, sig_u, mhist_u, tracer=tr_u, fine_trace=True,
+            )
+            zm_digests.add(tr_u.digest())
+            zm_gate_totals.add(tr_u.total_gates)
+            cat_fin = tuple(buf)
+            if (
+                ans_zm_fin != 0 or out_b[0] != 0
+                or a1_3 != 0 or ad_3 != (0, 0) or a1_4 != 0 or ad_4 != (0, 0)
+                or s_rem_u != 0 or mh_rem_u != (0, 0, 0, 0) or fnd_rem_u != 0 or cat_fin != ct
+            ):
+                zm_ok = False
+            zm_st_kick[((ix, ans_zm_fin), cat_fin)] = qo_add(zm_st_kick.get(((ix, ans_zm_fin), cat_fin), QO_ZERO), amp_p)
+    record_inner_witness(16)
+    rho_zm = _reduced_cat_dm_from_branch_dict(zm_st_mid, {coh_cats[0]: 0, coh_cats[1]: 1}, 2)
+    zm_kb_ok = all(
+        zm_st_kick.get(((ix, 0), coh_cats[ic]), QO_ZERO)
+        == qo_mul(qo_neg(coh_alphas[ix]) if zm_wants[ix] else coh_alphas[ix], coh_betas[ic])
+        for ix in range(4) for ic in range(2)
+    ) and len(zm_st_kick) == 8
+    zm_gates_exact = next(iter(zm_gate_totals))
+    zm_trace_sha = next(iter(zm_digests))
+    check(
+        zm_ok and len(zm_digests) == 1 and len(zm_gate_totals) == 1
+        and zm_gates_exact == 275806
+        and dm_pure_fidelity_qo(rho_zm, coh_betas) == QO_ONE
+        and dm_purity_qo(rho_zm) == QO_ONE
+        and zm_kb_ok,
+        "sec5_modela_witnessA_scalar_streaming_8branch_schedule_invariance_fid1",
+    )
+
+    # Witness (B): Full Height-2 Compiled Toy TM 8-Branch Coherent (247,055 descriptors, 5,376 calls)
+    # + Witness (B'): Height-2 Live-Oracle Equivalence (30,915 descriptors, 672 calls)
+    def _run_compiled_toy_tm_traced(x_int, tape_buf, pi_list=(0, 1)):
+        tr = ReversibleGateTracer()
+        sig, mhist = eng_v48.oblivious_find_mask_traced(tape_buf, 15, tracer=tr, fine_trace=False)
+        act = eng_v48.active_indices(tape_buf, sig)
+        blk0_init = x_int & 3
+        blk1_init = (x_int >> 2) & 3
+        tree_nd = ("int", 2, ("int", 1, ("leaf", blk0_init), ("leaf", 0)), ("leaf", blk1_init))
+        cnt = 0
+        acc_ok = True
+        calls_tot = 0
+        for pi in pi_list:
+            out_b = [0]
+            st1 = {"calls": 0}
+            a1_1, ad_1 = eng_v48.root_extract_rev_3reg(
+                ftabs_by_pi[pi], tree_nd, out_b, None, tape_buf, sig,
+                stats=st1, check_active_ref=act, oblivious=True, tracer=tr, fine_trace=False,
+            )
+            calls_tot += st1["calls"]
+            if a1_1 != 0 or ad_1 != (0, 0):
+                acc_ok = False
+            eq1 = 1 if out_b[0] == 1 else 0
+            cnt += eq1
+            tr.emit(b"REV_CNT_CTRL_INC", bytes((pi,)))
+            st2 = {"calls": 0}
+            a1_2, ad_2 = eng_v48.root_extract_rev_3reg(
+                ftabs_by_pi[pi], tree_nd, out_b, None, tape_buf, sig,
+                stats=st2, check_active_ref=act, oblivious=True, tracer=tr, fine_trace=False,
+            )
+            calls_tot += st2["calls"]
+            if out_b[0] != 0 or a1_2 != 0 or ad_2 != (0, 0):
+                acc_ok = False
+        ans = 1 if cnt > 0 else 0
+        tr.emit(b"REV_ANS_NZ_XOR", b"\x00")
+        for pi in reversed(pi_list):
+            out_b = [0]
+            st3 = {"calls": 0}
+            a1_3, ad_3 = eng_v48.root_extract_rev_3reg(
+                ftabs_by_pi[pi], tree_nd, out_b, None, tape_buf, sig,
+                stats=st3, check_active_ref=act, oblivious=True, tracer=tr, fine_trace=False,
+            )
+            calls_tot += st3["calls"]
+            if a1_3 != 0 or ad_3 != (0, 0):
+                acc_ok = False
+            eq1 = 1 if out_b[0] == 1 else 0
+            cnt -= eq1
+            tr.emit(b"REV_CNT_CTRL_DEC", bytes((pi,)))
+            st4 = {"calls": 0}
+            a1_4, ad_4 = eng_v48.root_extract_rev_3reg(
+                ftabs_by_pi[pi], tree_nd, out_b, None, tape_buf, sig,
+                stats=st4, check_active_ref=act, oblivious=True, tracer=tr, fine_trace=False,
+            )
+            calls_tot += st4["calls"]
+            if out_b[0] != 0 or a1_4 != 0 or ad_4 != (0, 0):
+                acc_ok = False
+        s_rem, mh_rem, fnd_rem = eng_v48.oblivious_uncompute_mask_traced(tape_buf, 15, sig, mhist, tracer=tr, fine_trace=False)
+        if mh_rem != (0, 0, 0, 0) or fnd_rem != 0:
+            acc_ok = False
+        return ans, cnt, acc_ok, s_rem, calls_tot, tr.total_gates, tr.digest()
+
+    tm_st_mid = {}
+    tm_st_kick = {}
+    tm_digests = set()
+    tm_gates_set = set()
+    tm_calls_set = set()
+    tm_coh_ok = True
+    for ix, x_val in enumerate(coh_xs):
+        for ic, ct in enumerate(coh_cats):
+            amp = qo_mul(coh_alphas[ix], coh_betas[ic])
+            buf = list(ct)
+            ans_f, cnt_f, acc_f, sig_f, c_f, g_f, dig_f = _run_compiled_toy_tm_traced(x_val, buf, pi_list=(0, 1))
+            tm_digests.add(dig_f)
+            tm_gates_set.add(g_f)
+            tm_calls_set.add(c_f)
+            cat_mid = tuple(buf)
+            if ans_f != coh_wants[ix] or cnt_f != 0 or (not acc_f) or sig_f != 0 or cat_mid != ct:
+                tm_coh_ok = False
+            tm_st_mid[((ix, ans_f, cnt_f, sig_f), cat_mid)] = qo_add(
+                tm_st_mid.get(((ix, ans_f, cnt_f, sig_f), cat_mid), QO_ZERO), amp
+            )
+            amp_p = qo_neg(amp) if ans_f else amp
+            ans_u, cnt_u, acc_u, sig_u, c_u, g_u, dig_u = _run_compiled_toy_tm_traced(x_val, buf, pi_list=(0, 1))
+            tm_digests.add(dig_u)
+            tm_gates_set.add(g_u)
+            tm_calls_set.add(c_u)
+            ans_final = ans_f ^ ans_u
+            cat_fin = tuple(buf)
+            if ans_final != 0 or cnt_u != 0 or (not acc_u) or sig_u != 0 or cat_fin != ct:
+                tm_coh_ok = False
+            tm_st_kick[((ix, ans_final, cnt_u, sig_u), cat_fin)] = qo_add(
+                tm_st_kick.get(((ix, ans_final, cnt_u, sig_u), cat_fin), QO_ZERO), amp_p
+            )
+    record_inner_witness(16)
+    rho_tm = _reduced_cat_dm_from_branch_dict(tm_st_mid, {coh_cats[0]: 0, coh_cats[1]: 1}, 2)
+    tm_kb_ok = all(
+        tm_st_kick.get(((ix, 0, 0, 0), coh_cats[ic]), QO_ZERO)
+        == qo_mul(qo_neg(coh_alphas[ix]) if coh_wants[ix] else coh_alphas[ix], coh_betas[ic])
+        for ix in range(4) for ic in range(2)
+    ) and len(tm_st_kick) == 8
+    h2_gates_exact = next(iter(tm_gates_set))
+    h2_calls_exact = next(iter(tm_calls_set))
+    h2_trace_sha = next(iter(tm_digests))
+
+    h2_live_digs = set()
+    h2_live_gates = set()
+    h2_live_ok = True
+    for x_lv, pi_lv in ((0, 0), (15, 1)):
+        nd_lv = ("int", 2, ("int", 1, ("leaf", x_lv & 3), ("leaf", 0)), ("leaf", (x_lv >> 2) & 3))
+        want_lv = ftabs_by_pi[pi_lv][2][ftabs_by_pi[pi_lv][1][x_lv & 3][0]][(x_lv >> 2) & 3]
+        ora_lv = (lambda tg, iv, jv, tr_in, _p=pi_lv: toy_tm_total_oracle(tg, _p, iv, jv, tracer=tr_in))
+        for ct_lv in coh_cats:
+            buf_lv = list(ct_lv)
+            tr_lv = ReversibleGateTracer()
+            sig_lv, mh_lv = eng_v48.oblivious_find_mask_traced(buf_lv, 15, tracer=tr_lv, fine_trace=False)
+            act_lv = eng_v48.active_indices(buf_lv, sig_lv)
+            out_lv = [0]
+            st_lv = {"calls": 0}
+            a1_lv, ad_lv = eng_v48.root_extract_rev_3reg(
+                None, nd_lv, out_lv, None, buf_lv, sig_lv,
+                stats=st_lv, check_active_ref=act_lv, oblivious=True, tracer=tr_lv, fine_trace=False, oracle_fn=ora_lv,
+            )
+            sr_lv, mhr_lv, fr_lv = eng_v48.oblivious_uncompute_mask_traced(buf_lv, 15, sig_lv, mh_lv, tracer=tr_lv, fine_trace=False)
+            h2_live_digs.add(tr_lv.digest())
+            h2_live_gates.add(tr_lv.total_gates)
+            if (
+                out_lv[0] != want_lv or a1_lv != 0 or ad_lv != (0, 0)
+                or st_lv["calls"] != 672 or sr_lv != 0 or mhr_lv != (0, 0, 0, 0) or fr_lv != 0
+                or tuple(buf_lv) != ct_lv
+            ):
+                h2_live_ok = False
+    record_inner_witness(4)
+    check(
+        tm_coh_ok
+        and len(tm_digests) == 1
+        and tm_calls_set == {5376}
+        and tm_gates_set == {247055}
+        and dm_pure_fidelity_qo(rho_tm, coh_betas) == QO_ONE
+        and dm_purity_qo(rho_tm) == QO_ONE
+        and tm_kb_ok
+        and h2_live_ok
+        and len(h2_live_digs) == 1
+        and h2_live_gates == {30915},
+        "sec5_modela_witnessB_h2_coherent_schedule_invariance_and_live_oracle_eq",
+    )
+
+    # 6. Williams (k+1)-Tape Fan-In (c = k + 2) & Itemized Stack Width (ceil(log2 q) + 2r + 7) Probe
+    k_tape_ok = True
+    k_tape_table = {}
+    for k_tapes in (1, 2, 3, 4):
+        tapes_br = k_tapes + 1
+        fan_in = tapes_br + 1
+        gather_depth = ilog2_ceil(fan_in)
+        T_ex = 1 << 100
+        b_ex = ceil_isqrt(T_ex)
+        B_ex = ceil_div_int(2 * T_ex, b_ex)
+        h_bin = B_ex * gather_depth
+        T_cmp = 1 << 256
+        b_cmp = ceil_isqrt(T_cmp)
+        B_cmp = ceil_div_int(2 * T_cmp, b_cmp)
+        h_cmp = B_cmp * gather_depth
+        s_clean_proxy = h_cmp + (fan_in * b_cmp)
+        s_williams_cm = isqrt(T_cmp * 256)
+        if not (s_clean_proxy < s_williams_cm and gather_depth <= 3):
+            k_tape_ok = False
+        k_tape_table[f"k{k_tapes}_br{tapes_br}_c{fan_in}"] = (gather_depth, h_bin.bit_length(), s_clean_proxy.bit_length())
+    stack_bits_ok = all(
+        ilog2_ceil(5 * 6) == 5 and (ilog2_ceil(q_s) + 2 * r_s + 7) == want_sb
+        for (r_s, q_s, want_sb) in ((2, 7, 14), (3, 31, 18), (4, 211, 23), (5, 2311, 29))
+    )
+    check(k_tape_ok and stack_bits_ok, "sec5_modela_williams_kplus1_fanin_and_stack_width_probe", category="tradeoff_probe")
+
+    records.append(f"TOY_XS:{coh_xs}|ZM_G:{zm_gates_exact}|ZM_SHA:{zm_trace_sha[:16]}|H2_C:{h2_calls_exact}|H2_G:{h2_gates_exact}|H2_SHA:{h2_trace_sha[:16]}|DOUB:{doub_trace}")
+    return {
+        "doubling_trace": doub_trace,
+        "toy_tm_quadrants": graph_acc_counts,
+        "toy_tm_coherent_xs": coh_xs,
+        "toy_tm_coherent_wants": coh_wants,
+        "zm_streaming_descriptors_per_run": zm_gates_exact,
+        "zm_streaming_trace_sha256_prefix": zm_trace_sha[:16],
+        "h2_synchronized_calls_per_run": h2_calls_exact,
+        "h2_synchronized_descriptors_per_run": h2_gates_exact,
+        "h2_trace_sha256_prefix": h2_trace_sha[:16],
+        "k_tape_conversion": k_tape_table,
+        "digest": sha256("|".join(records).encode("utf-8")).hexdigest()[:16],
+    }
+
+
+# ===========================================================================
+# MODULE 8 (SECTION 6): RANDOMIZED-VS-QUANTUM WILLIAMS-BEN DANIEL WEDGE,
 #                       NISAN G_3 PRG, HADAMARD SEPARATION, & CONDITIONAL PROXIES
 # ===========================================================================
 def _parity_bits(x):
@@ -6817,8 +10309,8 @@ def _run_sec6_proxy_and_pathpair_subsuite():
     }
 
 
-def run_module_6_williams_bendaniel_wedge():
-    set_section("M6_SEC6_WILLIAMS_BENDANIEL_WEDGE_AND_PROXIES")
+def run_module_8_williams_bendaniel_wedge():
+    set_section("M8_SEC6_WILLIAMS_BENDANIEL_WEDGE_AND_PROXIES")
     r_sc = _run_sec6_shared_coin_subsuite()
     r_rq = _run_sec6_read_once_and_quantum_subsuite()
     r_pp = _run_sec6_proxy_and_pathpair_subsuite()
@@ -6844,18 +10336,20 @@ def main():
     r3 = run_module_3_twoprime_m6_v48_treeeval()
     r4 = run_module_4_threeprime_m30_v960_treeeval()
     r5 = run_module_5_3reg_reuse_and_coherent_qcspace()
-    r6 = run_module_6_williams_bendaniel_wedge()
+    r6 = run_module_6_general_r_and_live_r4_v44520()
+    r7 = run_module_7_finite_model_a_toy_tm_suite()
+    r8 = run_module_8_williams_bendaniel_wedge()
     elapsed_ns = monotonic_ns() - t0
 
     canonical_payload = (
-        f"SRC={r0['source_sha256']}|M1={r1}|M2={r2}|M3={r3}|M4={r4}|M5={r5}|M6={r6}"
+        f"SRC={r0['source_sha256']}|M1={r1}|M2={r2}|M3={r3}|M4={r4}|M5={r5}|M6={r6}|M7={r7}|M8={r8}"
         f"|CHECKS={_CHECK_COUNT}|SECTIONS={sorted(_SECTION_COUNTS.items())}"
         f"|CATS={sorted(_CATEGORY_COUNTS.items())}|INNER={_INNER_WITNESS_EVALS}"
         f"|SEC_INNER={sorted(_SECTION_INNER_EVALS.items())}"
     )
     payload_digest = sha256(canonical_payload.encode("utf-8")).hexdigest()
 
-    print("=== QUANTITATIVE UNITARY CATALYST RIGIDITY & EQUIVARIANT MV CATALYTIC TREEEVAL VERIFIER (v1.0.0) ===")
+    print("=== QUANTITATIVE UNITARY CATALYST RIGIDITY & EQUIVARIANT MV CATALYTIC TREEEVAL VERIFIER (v2.0.0) ===")
     print(f"python_version          : {sys.version.split()[0]}")
     print(f"source_sha256           : {r0['source_sha256']}")
     print(f"formal_coverage         : {PREPRINT_METADATA['formal_coverage']}")
@@ -6867,7 +10361,9 @@ def main():
     print(f"m3_sec4_5_m6_v48_digest : {r3['digest']}")
     print(f"m4_sec4_5_m30_v960_dig  : {r4['digest']}")
     print(f"m5_sec5_3reg_qcsp_dig   : {r5['digest']}")
-    print(f"m6_sec6_wedge_digest    : {r6['digest']}")
+    print(f"m6_sec4_5_genr_r4_dig   : {r6['digest']}")
+    print(f"m7_sec5_modela_toytm_dg : {r7['digest']}")
+    print(f"m8_sec6_wedge_digest    : {r8['digest']}")
     print(f"section_checks          : {sorted(_SECTION_COUNTS.items())}")
     print(f"section_inner_evals     : {sorted(_SECTION_INNER_EVALS.items())}")
     print(f"category_checks         : {sorted(_CATEGORY_COUNTS.items())}")
