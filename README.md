@@ -1,6 +1,6 @@
 # Quantitative Unitary Catalyst Rigidity and Arbitrary-Binary-Tape Equivariant Matching-Vector Catalytic Tree Evaluation
 
-**Author:** Daniel Fredriksen (Quantyra Inc., ORCID [0009-0002-9123-7435](https://orcid.org/0009-0002-9123-7435)) · **Version:** `2.0.0` (December 22, 2026) · [Manuscript](manuscript.pdf) (71 pages) · [LaTeX source](manuscript.tex) · [Prospective Lean plan](lean-certification-plan.md) · Concept DOI: [10.5281/zenodo.25489900](https://doi.org/10.5281/zenodo.25489900) (`v2.0.0` version DOI pending archival; supersedes `v1.0.0` DOI [10.5281/zenodo.25489901](https://doi.org/10.5281/zenodo.25489901))
+**Author:** Daniel Fredriksen (Quantyra Inc., ORCID [0009-0002-9123-7435](https://orcid.org/0009-0002-9123-7435)) · **Version:** `2.0.0` (December 22, 2026) · [Manuscript](manuscript.pdf) (71 pages) · [LaTeX source](manuscript.tex) · [Prospective Lean plan](lean-certification-plan.md) · Concept DOI: [10.5281/zenodo.25489900](https://doi.org/10.5281/zenodo.25489900) (`v2.0.0` version DOI pending archival; supersedes `v1.0.0` DOI [10.5281/zenodo.25489901](https://doi.org/10.5281/zenodo.25489901)) · DOI: [10.5281/zenodo.25533811](https://doi.org/10.5281/zenodo.25533811)
 
 ## What Is New in Version 2.0.0
 
@@ -77,6 +77,10 @@ $env:SOURCE_DATE_EPOCH="1797811200"; tectonic manuscript.tex
 
 - **Version `2.0.0` (December 22, 2026):** Current pre-freeze mathematical release candidate (`v2.0.0` version DOI pending archival; fresh independent review evidence will be bundled upon archival).
 - **Version `1.0.0` (December 21, 2026):** Superseded prior archival release, Zenodo Version DOI [10.5281/zenodo.25489901](https://doi.org/10.5281/zenodo.25489901) (Concept DOI [10.5281/zenodo.25489900](https://doi.org/10.5281/zenodo.25489900)).
+
+## Review Evidence
+
+Version `2.0.0` archives Zenodo DOI [10.5281/zenodo.25533811](https://doi.org/10.5281/zenodo.25533811) (concept DOI [10.5281/zenodo.25489900](https://doi.org/10.5281/zenodo.25489900); superseding `v1.0.0` at [10.5281/zenodo.25489901](https://doi.org/10.5281/zenodo.25489901)) over certified mathematical snapshot `8872163729e3`. Path-redacted provider-native `v2.0.0` Three-Lens review reports and receipts are included in [`review.md`](review.md), [`review-evidence.json`](review-evidence.json), and [`reviews/`](reviews/).
 
 ## License
 
